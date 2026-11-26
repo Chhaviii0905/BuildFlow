@@ -1,0 +1,27 @@
+@"
+# Node.js
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+
+# Visual Studio
+.vs/
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
+"@ | Set-Content .gitignore
