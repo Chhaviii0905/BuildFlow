@@ -9,16 +9,14 @@ public class AuthService : IAuthService
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher _passwordHasher;
 
-    public AuthService(
-        IUserRepository userRepository,
-        IPasswordHasher passwordHasher)
+    public AuthService(IUserRepository userRepository, IPasswordHasher passwordHasher)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
     }
 
     public async Task<RegisterResponse> RegisterAsync(
-        RegisterRequest request)
+    RegisterRequest request)
     {
         var email = request.Email.Trim().ToLowerInvariant();
 
@@ -36,10 +34,11 @@ public class AuthService : IAuthService
             Id = Guid.NewGuid(),
             FullName = request.FullName.Trim(),
             Email = email,
-            PasswordHash = _passwordHasher.HashPassword(request.Password),
             CreatedAtUtc = DateTime.UtcNow,
             IsActive = true
         };
+
+        user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
 
         await _userRepository.AddAsync(user);
 
