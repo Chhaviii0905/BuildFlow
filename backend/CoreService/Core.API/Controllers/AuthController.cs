@@ -31,4 +31,28 @@ public class AuthController : ControllerBase
             return Conflict(ApiResponseFactory.Failure<object>(409, ex.Message));
         }
     }
+
+    [HttpPost("login")]
+    public async Task<IActionResult> Login(
+        [FromBody] LoginRequest request)
+    {
+        try
+        {
+            var result = await _authService.LoginAsync(request);
+
+            return Ok(
+                ApiResponseFactory.Success(
+                    200,
+                    "Login successful.",
+                    result
+                )
+            );
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(
+                ApiResponseFactory.Failure<object>(401, ex.Message)
+            );
+        }
+    }
 }
