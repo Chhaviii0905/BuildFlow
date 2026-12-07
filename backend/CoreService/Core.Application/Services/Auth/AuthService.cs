@@ -8,13 +8,16 @@ public class AuthService : IAuthService
 {
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly ITokenService _tokenService;
 
     public AuthService(
         IUserRepository userRepository,
-        IPasswordHasher passwordHasher)
+        IPasswordHasher passwordHasher,
+        ITokenService tokenService)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
+        _tokenService = tokenService;
     }
 
     public async Task<RegisterResponse> RegisterAsync(
@@ -36,10 +39,12 @@ public class AuthService : IAuthService
             Id = Guid.NewGuid(),
             FullName = request.FullName.Trim(),
             Email = email,
-            PasswordHash = _passwordHasher.HashPassword(request.Password),
             CreatedAtUtc = DateTime.UtcNow,
             IsActive = true
         };
+
+        user.PasswordHash =
+            _passwordHasher.HashPassword(user, request.Password);
 
         await _userRepository.AddAsync(user);
 
@@ -49,6 +54,32 @@ public class AuthService : IAuthService
             FullName = user.FullName,
             Email = user.Email,
             CreatedAtUtc = user.CreatedAtUtc
+        };
+    }
+
+    public async Task<LoginResponse> LoginAsync(LoginRequest request)
+    {
+        var email = request.Email.Trim().ToLowerInvariant();
+
+        var user = await _userRepository.GetByEmailAsync(email);
+
+        if (user == null ||
+            !user.IsActive ||
+            !_passwordHasher.VerifyPassword(user, request.Password))
+        {
+            throw new UnauthorizedAccessException(
+                "Invalid email or password.");
+        }
+
+        var tokenResult = _tokenService.CreateAccessToken(user);
+
+        return new LoginResponse
+        {
+            Id = user.Id,
+            FullName = user.FullName,
+            Email = user.Email,
+            AccessToken = tokenResult.Token,
+            ExpiresAtUtc = tokenResult.ExpiresAtUtc
         };
     }
 }

@@ -11,11 +11,11 @@ namespace Core.Infrastructure.Persistence
         {
         }
 
-        DbSet<User> Users => Set<User>();
-        DbSet<Project> Projects => Set<Project>();
-        DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
-        DbSet<TaskItem> TaskItems => Set<TaskItem>();
-        DbSet<Comment> Comments => Set<Comment>();
+        public DbSet<User> Users => Set<User>();
+        public DbSet<Project> Projects => Set<Project>();
+        public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
+        public DbSet<TaskItem> TaskItems => Set<TaskItem>();
+        public DbSet<Comment> Comments => Set<Comment>();
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)

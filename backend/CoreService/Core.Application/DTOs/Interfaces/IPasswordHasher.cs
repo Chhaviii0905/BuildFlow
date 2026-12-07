@@ -1,6 +1,10 @@
-﻿namespace Core.Application.Interfaces;
+﻿using Core.Domain.Entities;
+
+namespace Core.Application.Interfaces;
 
 public interface IPasswordHasher
 {
-    string HashPassword(string password);
+    string HashPassword(User user, string password);
+
+    bool VerifyPassword(User user, string password);
 }
