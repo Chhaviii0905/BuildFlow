@@ -5,6 +5,7 @@ import LoginPage from "./pages/auth/LoginPage";
 import DashboardPage from "./pages/dashboard/DashboardPage";
 
 import ProtectedRoute from "./routes/ProtectedRoute";
+import ProjectDetailsPage from "./pages/projects/ProjectDetailsPage";
 
 function App() {
   return (
@@ -18,6 +19,7 @@ function App() {
       {/* Protected routes */}
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/projects/:projectId" element={<ProjectDetailsPage />} />
       </Route>
     </Routes>
   );
