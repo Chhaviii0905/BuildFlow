@@ -118,4 +118,76 @@ public class ProjectsController : ControllerBase
             )
         );
     }
+
+    [HttpGet("{projectId:guid}/members")]
+    public async Task<IActionResult> GetMembers(Guid projectId)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!Guid.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized(
+                ApiResponseFactory.Failure<object>(
+                    401, "Invalid user identity."));
+        }
+
+        try
+        {
+            var members = await _projectService.GetMembersAsync(
+                projectId, userId);
+
+            return Ok(ApiResponseFactory.Success(
+                200, "Project members retrieved successfully.", members));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(403,
+                ApiResponseFactory.Failure<object>(403, ex.Message));
+        }
+    }
+
+    [HttpPost("{projectId:guid}/members")]
+    public async Task<IActionResult> AddMember(
+        Guid projectId,
+        [FromBody] AddProjectMemberRequest request)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!Guid.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized(
+                ApiResponseFactory.Failure<object>(
+                    401, "Invalid user identity."));
+        }
+
+        try
+        {
+            var member = await _projectService.AddMemberAsync(
+                projectId, request, userId);
+
+            return StatusCode(201,
+                ApiResponseFactory.Success(
+                    201, "Member added successfully.", member));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(403,
+                ApiResponseFactory.Failure<object>(403, ex.Message));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(
+                ApiResponseFactory.Failure<object>(404, ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(
+                ApiResponseFactory.Failure<object>(409, ex.Message));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(
+                ApiResponseFactory.Failure<object>(400, ex.Message));
+        }
+    }
 }

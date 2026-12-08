@@ -47,4 +47,28 @@ public class ProjectRepository : IProjectRepository
                 p.Id == projectId &&
                 p.Members.Any(m => m.UserId == userId));
     }
+
+    public async Task<ProjectMember?> GetProjectMemberAsync(Guid projectId, Guid userId)
+    {
+        return await _context.ProjectMembers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m =>
+                m.ProjectId == projectId &&
+                m.UserId == userId);
+    }
+
+    public async Task<IReadOnlyList<ProjectMember>> GetProjectMembersAsync(Guid projectId)
+    {
+        return await _context.ProjectMembers
+            .AsNoTracking()
+            .Include(m => m.User)
+            .Where(m => m.ProjectId == projectId)
+            .OrderBy(m => m.JoinedAtUtc)
+            .ToListAsync();
+    }
+    public async Task AddProjectMemberAsync(ProjectMember member)
+    {
+        await _context.ProjectMembers.AddAsync(member);
+        await _context.SaveChangesAsync();
+    }
 }
