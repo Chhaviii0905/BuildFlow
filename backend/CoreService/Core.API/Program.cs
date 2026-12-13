@@ -1,6 +1,7 @@
 using Core.API.Middleware;
 using Core.Application.DTOs.Common;
 using Core.Application.Interfaces;
+using Core.Application.Services;
 using Core.Application.Services.Auth;
 using Core.Application.Services.Projects;
 using Core.Infrastructure.Persistence;
@@ -53,6 +54,8 @@ builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IProjectRepository, ProjectRepository>();
 builder.Services.AddScoped<IProjectRepository, ProjectRepository>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
+builder.Services.AddScoped<ITaskRepository, TaskRepository>();
+builder.Services.AddScoped<ITaskService, TaskService>();
 
 // JWT configuration
 var jwtKey = builder.Configuration["Jwt:Key"]
