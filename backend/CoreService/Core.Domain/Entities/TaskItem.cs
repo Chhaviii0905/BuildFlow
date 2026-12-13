@@ -1,5 +1,6 @@
 ﻿
 using Core.Domain.Enums;
+using TaskStatus = Core.Domain.Enums.TaskStatus;
 
 namespace Core.Domain.Entities;
 
@@ -31,6 +32,7 @@ public class TaskItem
     public ICollection<Comment> Comments { get; set; }
         = new List<Comment>();
 
-    public Enums.TaskStatus Status { get; set; } = Enums.TaskStatus.Todo;
+    public TaskStatus Status { get; set; } = TaskStatus.Todo;
     public TaskPriority Priority { get; set; } = TaskPriority.Medium;
+    public DateTime? UpdatedAtUtc { get; set; }
 }
