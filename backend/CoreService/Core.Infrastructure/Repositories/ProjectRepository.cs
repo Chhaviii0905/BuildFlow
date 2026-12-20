@@ -71,4 +71,11 @@ public class ProjectRepository : IProjectRepository
         await _context.ProjectMembers.AddAsync(member);
         await _context.SaveChangesAsync();
     }
+
+    public async Task<Project?> GetByIdAsync(Guid projectId)
+    {
+        return await _context.Projects
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == projectId);
+    }
 }

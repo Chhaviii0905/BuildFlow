@@ -4,6 +4,7 @@ using Core.Application.Interfaces;
 using Core.Application.Services;
 using Core.Application.Services.Auth;
 using Core.Application.Services.Projects;
+using Core.Infrastructure.Messaging;
 using Core.Infrastructure.Persistence;
 using Core.Infrastructure.Repositories;
 using Core.Infrastructure.Security;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using RabbitMQ.Client;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -141,6 +143,20 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod();
     });
 });
+
+builder.Services.AddSingleton<IConnectionFactory>(_ =>
+{
+    var configuration = builder.Configuration;
+
+    return new ConnectionFactory
+    {
+        HostName = configuration["RabbitMQ:HostName"]!,
+        UserName = configuration["RabbitMQ:UserName"]!,
+        Password = configuration["RabbitMQ:Password"]!
+    };
+});
+
+builder.Services.AddScoped<IEventPublisher, RabbitMqEventPublisher>();
 
 var app = builder.Build();
 
