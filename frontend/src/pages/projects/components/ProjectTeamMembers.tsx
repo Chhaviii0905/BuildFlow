@@ -1,26 +1,43 @@
+
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Users, UserPlus, Mail, ShieldCheck, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
 
-import {
-  addProjectMember,
-  getProjectMembers
-} from "../../../services/projectMemberService";
-
-import {
-  ProjectRole,
-  type ProjectMember
-} from "../../../types/projectMember";
+import { addProjectMember,  getProjectMembers } from "../../../services/projectMemberService";
+import { ProjectRole, type ProjectMember } from "../../../types/projectMember";
 
 import "./ProjectTeamMembers.css";
 
 interface ProjectTeamMembersProps {
-  projectId: string;
+    projectId: string;
+    members: ProjectMember[];
+    loading: boolean;
+    onMembersChanged: () => Promise<void>;
 }
 
-function ProjectTeamMembers({
-  projectId
-}: ProjectTeamMembersProps) {
-  const [members, setMembers] = useState<ProjectMember[]>([]);
-  const [loading, setLoading] = useState(true);
+function getErrorMessage(err: unknown, fallback: string) {
+  const apiError = err as {
+    response?: { data?: { message?: string } };
+    message?: string;
+  };
+
+  return (
+    apiError.response?.data?.message ||
+    apiError.message ||
+    fallback
+  );
+}
+
+function getInitials(fullName: string) {
+  return fullName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+}
+
+function ProjectTeamMembers({ projectId, members, loading, onMembersChanged }: ProjectTeamMembersProps) {
   const [submitting, setSubmitting] = useState(false);
 
   const [email, setEmail] = useState("");
@@ -29,37 +46,8 @@ function ProjectTeamMembers({
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const fetchMembers = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await getProjectMembers(projectId);
-
-      if (!response.success || !response.data) {
-        throw new Error(
-          response.message || "Unable to fetch project members."
-        );
-      }
-
-      setMembers(response.data);
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message ||
-        err.message ||
-        "Something went wrong while fetching members."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => {
-    fetchMembers();
-  }, [fetchMembers]);
-
   const handleAddMember = async (
-    event: React.FormEvent<HTMLFormElement>
+    event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
 
@@ -87,15 +75,15 @@ function ProjectTeamMembers({
 
       setEmail("");
       setRole(ProjectRole.Member);
-      setSuccessMessage("Member added successfully.");
+      setSuccessMessage("Team member added successfully.");
 
-      // Refresh the team list after adding a member.
-      await fetchMembers();
-    } catch (err: any) {
+      await onMembersChanged();
+    } catch (err: unknown) {
       setError(
-        err.response?.data?.message ||
-        err.message ||
-        "Something went wrong while adding the member."
+        getErrorMessage(
+          err,
+          "Something went wrong while adding the member."
+        )
       );
     } finally {
       setSubmitting(false);
@@ -118,66 +106,87 @@ function ProjectTeamMembers({
   return (
     <section className="project-team-section">
       <div className="team-section-header">
-        <div>
-          <h2>Team Members</h2>
-          <p>
-            Manage the people collaborating on this project.
-          </p>
+        <div className="team-heading">
+          <div className="team-heading-icon">
+            <Users size={20} />
+          </div>
+
+          <div>
+            <h2>Team Members</h2>
+            <p>Manage the people collaborating on this project.</p>
+          </div>
         </div>
 
         <span className="team-count">
-          {members.length} {members.length === 1 ? "Member" : "Members"}
+          {members.length}
+          <span>{members.length === 1 ? "Member" : "Members"}</span>
         </span>
       </div>
 
       {error && (
         <div className="team-message team-error">
-          {error}
+          <AlertCircle size={17} />
+          <span>{error}</span>
         </div>
       )}
 
       {successMessage && (
         <div className="team-message team-success">
-          {successMessage}
+          <CheckCircle2 size={17} />
+          <span>{successMessage}</span>
         </div>
       )}
 
       <div className="add-member-card">
-        <h3>Add a team member</h3>
+        <div className="add-member-heading">
+          <div className="add-member-icon">
+            <UserPlus size={19} />
+          </div>
+
+          <div>
+            <h3>Add a team member</h3>
+            <p>Invite an existing BuildFlow user to collaborate.</p>
+          </div>
+        </div>
 
         <form onSubmit={handleAddMember}>
           <div className="add-member-fields">
             <div className="member-input-group">
-              <label htmlFor="memberEmail">
-                Email address
-              </label>
+              <label htmlFor="memberEmail">Email address</label>
 
-              <input
-                id="memberEmail"
-                type="email"
-                placeholder="Enter registered user's email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                disabled={submitting}
-              />
+              <div className="member-input-wrapper">
+                <Mail size={17} />
+
+                <input
+                  id="memberEmail"
+                  type="email"
+                  placeholder="name@example.com"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  disabled={submitting}
+                  required
+                />
+              </div>
             </div>
 
             <div className="member-input-group">
-              <label htmlFor="memberRole">
-                Role
-              </label>
+              <label htmlFor="memberRole">Project role</label>
 
-              <select
-                id="memberRole"
-                value={role}
-                onChange={(event) =>
-                  setRole(Number(event.target.value) as ProjectRole)
-                }
-                disabled={submitting}
-              >
-                <option value={ProjectRole.Member}>Member</option>
-                <option value={ProjectRole.Viewer}>Viewer</option>
-              </select>
+              <div className="member-select-wrapper">
+                <ShieldCheck size={17} />
+
+                <select
+                  id="memberRole"
+                  value={role}
+                  onChange={(event) =>
+                    setRole(Number(event.target.value) as ProjectRole)
+                  }
+                  disabled={submitting}
+                >
+                  <option value={ProjectRole.Member}>Member</option>
+                  <option value={ProjectRole.Viewer}>Viewer</option>
+                </select>
+              </div>
             </div>
 
             <button
@@ -185,26 +194,48 @@ function ProjectTeamMembers({
               className="add-member-button"
               disabled={submitting}
             >
-              {submitting ? "Adding..." : "Add Member"}
+              {submitting ? (
+                <>
+                  <RefreshCw size={16} className="button-spinner" />
+                  Adding...
+                </>
+              ) : (
+                <>
+                  <UserPlus size={16} />
+                  Add member
+                </>
+              )}
             </button>
           </div>
         </form>
       </div>
 
+      <div className="team-list-heading">
+        <h3>People in this project</h3>
+        {!loading && (
+          <span>{members.length} total</span>
+        )}
+      </div>
+
       <div className="team-members-list">
         {loading ? (
-          <p className="team-empty-message">
+          <div className="team-loading">
+            <RefreshCw size={18} className="button-spinner" />
             Loading team members...
-          </p>
+          </div>
         ) : members.length === 0 ? (
-          <p className="team-empty-message">
-            No team members found.
-          </p>
+          <div className="team-empty-state">
+            <div className="team-empty-icon">
+              <Users size={24} />
+            </div>
+            <h4>No team members yet</h4>
+            <p>Add someone using their registered email address.</p>
+          </div>
         ) : (
           members.map((member) => (
             <div className="team-member-card" key={member.id}>
               <div className="member-avatar">
-                {member.fullName.charAt(0).toUpperCase()}
+                {getInitials(member.fullName)}
               </div>
 
               <div className="member-info">

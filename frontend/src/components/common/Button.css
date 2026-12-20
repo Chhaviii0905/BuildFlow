@@ -1,0 +1,78 @@
+
+.bf-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+.bf-button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.bf-button-sm {
+    padding: 8px 12px;
+    font-size: 12px;
+}
+
+.bf-button-md {
+    padding: 10px 16px;
+    font-size: 14px;
+}
+
+.bf-button-lg {
+    padding: 13px 20px;
+    font-size: 15px;
+}
+
+.bf-button-primary {
+    background: var(--color-primary);
+    color: white;
+}
+
+.bf-button-primary:hover:not(:disabled) {
+    background: var(--color-primary-hover);
+}
+
+.bf-button-secondary {
+    background: var(--color-surface-secondary);
+    color: var(--color-text-primary);
+}
+
+.bf-button-secondary:hover:not(:disabled) {
+    background: #e6e8f0;
+}
+
+.bf-button-outline {
+    background: transparent;
+    border-color: var(--color-border);
+    color: var(--color-text-primary);
+}
+
+.bf-button-outline:hover:not(:disabled) {
+    background: var(--color-surface-secondary);
+}
+
+.bf-button-danger {
+    background: var(--color-danger);
+    color: white;
+}
+
+.bf-button-danger:hover:not(:disabled) {
+    background: #c83434;
+}
+
+.bf-button-ghost {
+    background: transparent;
+    color: var(--color-text-secondary);
+}
+
+.bf-button-ghost:hover:not(:disabled) {
+    background: var(--color-surface-secondary);
+}
