@@ -1,0 +1,77 @@
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 21px;
+}
+
+.form-group label {
+    color: var(--color-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.form-input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.form-input-wrapper:focus-within {
+    border-color: var(--color-border-focus);
+    box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.12);
+}
+
+.form-input-wrapper.has-error {
+    border-color: var(--color-danger);
+}
+
+.form-input-wrapper.has-error:focus-within {
+    box-shadow: 0 0 0 3px rgba(220, 69, 69, 0.1);
+}
+
+.form-input-wrapper input {
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    padding: 0 15px;
+    border: none;
+    outline: none;
+    border-radius: inherit;
+    background: transparent;
+    color: var(--color-text-primary);
+    font-size: 14px;
+}
+
+.form-input-wrapper input::placeholder {
+    color: var(--color-text-muted);
+}
+
+.password-toggle {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: 2px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-muted);
+}
+
+.password-toggle:hover {
+    color: var(--color-text-primary);
+    background: var(--color-surface-secondary);
+}
+
+.form-error-text {
+    color: var(--color-danger);
+    font-size: 12px;
+    line-height: 1.4;
+}

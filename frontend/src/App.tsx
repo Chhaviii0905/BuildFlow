@@ -6,11 +6,12 @@ import DashboardPage from "./pages/dashboard/DashboardPage";
 
 import ProtectedRoute from "./routes/ProtectedRoute";
 import ProjectDetailsPage from "./pages/projects/ProjectDetailsPage";
+import DashboardLayout from "./layouts/DashboardLayout";
 
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/register" replace />} />
+      <Route path="/" element={<Navigate to="/login" replace />} />
 
       {/* Public routes */}
       <Route path="/register" element={<RegisterPage />} />
@@ -18,8 +19,10 @@ function App() {
 
       {/* Protected routes */}
       <Route element={<ProtectedRoute />}>
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/projects/:projectId" element={<ProjectDetailsPage />} />
+        <Route element={<DashboardLayout />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/projects/:projectId" element={<ProjectDetailsPage />} />
+        </Route>
       </Route>
     </Routes>
   );

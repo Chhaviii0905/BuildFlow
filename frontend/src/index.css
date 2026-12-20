@@ -1,46 +1,83 @@
 
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  /* Brand */
+  --color-primary: #635bff;
+  --color-primary-hover: #5148e5;
+  --color-primary-light: #eeedff;
+
+  /* Backgrounds */
+  --color-background: #f8f9fc;
+  --color-surface: #ffffff;
+  --color-surface-secondary: #f1f3f9;
+
+  /* Text */
+  --color-text-primary: #171923;
+  --color-text-secondary: #687083;
+  --color-text-muted: #9299a8;
+
+  /* Borders */
+  --color-border: #e7e9f0;
+  --color-border-focus: #8b83ff;
+
+  /* Status */
+  --color-success: #16a36a;
+  --color-success-bg: #e9f8f0;
+  --color-danger: #dc4545;
+  --color-danger-bg: #fff0f0;
+  --color-warning: #d99421;
+  --color-warning-bg: #fff7e6;
+  --color-info: #3985dc;
+  --color-info-bg: #edf5ff;
+
+  /* Typography */
+  --font-family: 'Inter', sans-serif;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 3px rgba(20, 25, 40, 0.06);
+  --shadow-md: 0 5px 20px rgba(20, 25, 40, 0.08);
+  --shadow-lg: 0 12px 35px rgba(20, 25, 40, 0.12);
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+}
+
 * {
-  margin: 0;
-  padding: 0;
   box-sizing: border-box;
 }
 
 body {
-  font-family: Arial, sans-serif;
-  background-color: #f5f7fb;
-  color: #1e293b;
+  margin: 0;
+  font-family: var(--font-family);
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  -webkit-font-smoothing: antialiased;
 }
 
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 20px;
+button,
+input,
+textarea,
+select {
+  font: inherit;
 }
 
-.form-group label {
-  font-size: 14px;
-  font-weight: 600;
-  color: #334155;
+button {
+  cursor: pointer;
 }
 
-.form-group input {
-  width: 100%;
-  padding: 13px 14px;
-  border: 1px solid #cbd5e1;
-  border-radius: 7px;
-  font-size: 14px;
-  outline: none;
+a {
+  color: inherit;
 }
-
-.form-group input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.error-text {
-  color: #dc2626;
-  font-size: 12px;
-}
-

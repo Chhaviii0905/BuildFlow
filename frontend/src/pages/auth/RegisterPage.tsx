@@ -7,112 +7,122 @@ import axios from "axios";
 
 import AuthLayout from "../../layouts/AuthLayout";
 import FormInput from "../../components/forms/FormInput";
+import Button from "../../components/common/Button";
 
 import {
-  registerSchema,
-  type RegisterFormData
+    registerSchema,
+    type RegisterFormData
 } from "./registerSchema";
 
 import { registerUser } from "../../services/authService";
 import type { ApiResponse } from "../../types/api";
 
-import "./RegisterPage.css";
+import "./AuthPage.css";
 
 function RegisterPage() {
-  const [successMessage, setSuccessMessage] = useState("");
-  const [errorMessage, setErrorMessage] = useState("");
+    const [successMessage, setSuccessMessage] = useState("");
+    const [errorMessage, setErrorMessage] = useState("");
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting }
-  } = useForm<RegisterFormData>({
-    resolver: zodResolver(registerSchema)
-  });
+    const {
+        register,
+        handleSubmit,
+        formState: { errors, isSubmitting }
+    } = useForm<RegisterFormData>({
+        resolver: zodResolver(registerSchema)
+    });
 
-  const onSubmit = async (data: RegisterFormData) => {
-    setSuccessMessage("");
-    setErrorMessage("");
+    const onSubmit = async (data: RegisterFormData) => {
+        setSuccessMessage("");
+        setErrorMessage("");
 
-    try {
-      const response = await registerUser(data);
+        try {
+            const response = await registerUser(data);
 
-      if (response.success) {
-        setSuccessMessage(response.message);
-      } else {
-        setErrorMessage(response.message);
-      }
-    } catch (error: unknown) {
-      if (axios.isAxiosError<ApiResponse<unknown>>(error)) {
-        setErrorMessage(
-          error.response?.data?.message ??
-          "Unable to connect to the server. Please try again."
-        );
-      } else {
-        setErrorMessage("Something went wrong. Please try again.");
-      }
-    }
-  };
+            if (response.success) {
+                setSuccessMessage(response.message);
+            } else {
+                setErrorMessage(response.message);
+            }
+        } catch (error: unknown) {
+            if (axios.isAxiosError<ApiResponse<unknown>>(error)) {
+                setErrorMessage(
+                    error.response?.data?.message ??
+                    "Unable to connect to the server. Please try again."
+                );
+            } else {
+                setErrorMessage(
+                    "Something went wrong. Please try again."
+                );
+            }
+        }
+    };
 
-  return (
-    <AuthLayout>
-      <div className="register-header">
-        <h2>Create your account</h2>
-        <p>Start managing your projects with BuildFlow.</p>
-      </div>
+    return (
+        <AuthLayout>
+            <div className="auth-form-header">
+                <span className="auth-form-eyebrow">
+                    GET STARTED FOR FREE
+                </span>
 
-      {successMessage && (
-        <div className="success-message" role="status">
-          {successMessage}
-        </div>
-      )}
+                <h2>Create your account</h2>
 
-      {errorMessage && (
-        <div className="error-message" role="alert">
-          {errorMessage}
-        </div>
-      )}
+                <p>
+                    Set up your workspace and start collaborating with your team.
+                </p>
+            </div>
 
-      <form onSubmit={handleSubmit(onSubmit)}>
-        <FormInput
-          label="Full Name"
-          placeholder="Enter your full name"
-          registration={register("fullName")}
-          error={errors.fullName?.message}
-        />
+            {successMessage && (
+                <div className="success-message" role="status">
+                    {successMessage}
+                </div>
+            )}
 
-        <FormInput
-          label="Email Address"
-          type="email"
-          placeholder="Enter your email"
-          registration={register("email")}
-          error={errors.email?.message}
-        />
+            {errorMessage && (
+                <div className="error-message" role="alert">
+                    {errorMessage}
+                </div>
+            )}
 
-        <FormInput
-          label="Password"
-          type="password"
-          placeholder="Create a password"
-          registration={register("password")}
-          error={errors.password?.message}
-        />
+            <form onSubmit={handleSubmit(onSubmit)}>
+                <FormInput
+                    label="Full Name"
+                    placeholder="Enter your full name"
+                    registration={register("fullName")}
+                    error={errors.fullName?.message}
+                />
 
-        <button
-          type="submit"
-          className="register-button"
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? "Creating account..." : "Create Account"}
-        </button>
-      </form>
+                <FormInput
+                    label="Email Address"
+                    type="email"
+                    placeholder="you@example.com"
+                    registration={register("email")}
+                    error={errors.email?.message}
+                />
 
-      <div className="register-footer">
-        Already have an account?
-        {" "}
-        <Link to="/login">Sign in</Link>
-      </div>
-    </AuthLayout>
-  );
+                <FormInput
+                    label="Password"
+                    type="password"
+                    placeholder="Create a password"
+                    registration={register("password")}
+                    error={errors.password?.message}
+                />
+
+                <Button
+                    type="submit"
+                    size="lg"
+                    className="auth-submit-button"
+                    disabled={isSubmitting}
+                >
+                    {isSubmitting ? "Creating account..." : "Create Account"}
+                </Button>
+            </form>
+
+            <div className="auth-form-footer">
+                Already have an account?{" "}
+                <Link to="/login">Sign in</Link>
+            </div>
+        </AuthLayout>
+    );
 }
 
 export default RegisterPage;
