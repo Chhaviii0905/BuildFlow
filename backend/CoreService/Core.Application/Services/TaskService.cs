@@ -1,4 +1,5 @@
-﻿using Core.Application.DTOs.Tasks;
+﻿using BuildFlow.Contracts.Events;
+using Core.Application.DTOs.Tasks;
 using Core.Application.Interfaces;
 using Core.Domain.Entities;
 using Core.Domain.Enums;
@@ -10,11 +11,13 @@ public class TaskService : ITaskService
 {
     private readonly ITaskRepository _taskRepository;
     private readonly IProjectRepository _projectRepository;
+    private readonly IEventPublisher _eventPublisher;
 
-    public TaskService(ITaskRepository taskRepository, IProjectRepository projectRepository)
+    public TaskService(ITaskRepository taskRepository, IProjectRepository projectRepository, IEventPublisher eventPublisher)
     {
         _taskRepository = taskRepository;
         _projectRepository = projectRepository;
+        _eventPublisher = eventPublisher;
     }
 
     public async Task<TaskResponse> CreateAsync(CreateTaskRequest request, Guid currentUserId)
@@ -30,31 +33,49 @@ public class TaskService : ITaskService
             throw new ArgumentException("Invalid task priority.");
         }
 
-        // Check whether the creator belongs to the project.
-        var creatorMembership = await _projectRepository.GetProjectMemberAsync(request.ProjectId, currentUserId);
+        // Retrieve the project.
+        var project = await _projectRepository.GetByIdAsync(request.ProjectId);
 
-        if (creatorMembership == null)
+        if (project == null)
+        {
+            throw new KeyNotFoundException("Project not found.");
+        }
+
+        // Check whether the current user is the project owner.
+        var isCurrentUserOwner = project.OwnerId == currentUserId;
+
+        // Check whether the current user is a project member.
+        var creatorMembership = await _projectRepository.GetProjectMemberAsync(
+            request.ProjectId,
+            currentUserId);
+
+        // Allow the owner or a project member to create tasks.
+        if (!isCurrentUserOwner && creatorMembership == null)
         {
             throw new UnauthorizedAccessException(
                 "You are not a member of this project.");
         }
 
         // Viewers have read-only access.
-        if (creatorMembership.Role == ProjectRole.Viewer)
+        if (!isCurrentUserOwner &&
+            creatorMembership?.Role == ProjectRole.Viewer)
         {
             throw new UnauthorizedAccessException(
                 "You do not have permission to create tasks.");
         }
 
-        // If an assignee is provided, verify project membership.
+        // Validate the assignee.
         if (request.AssignedToUserId.HasValue)
         {
+            var isAssigneeOwner =
+                project.OwnerId == request.AssignedToUserId.Value;
+
             var assigneeMembership =
                 await _projectRepository.GetProjectMemberAsync(
                     request.ProjectId,
                     request.AssignedToUserId.Value);
 
-            if (assigneeMembership == null)
+            if (!isAssigneeOwner && assigneeMembership == null)
             {
                 throw new ArgumentException(
                     "The assigned user is not a member of this project.");
@@ -76,8 +97,27 @@ public class TaskService : ITaskService
             UpdatedAtUtc = null
         };
 
-        var createdTask =
-            await _taskRepository.CreateAsync(task);
+        var createdTask = await _taskRepository.CreateAsync(task);
+
+
+        if (createdTask.AssignedToUserId.HasValue &&
+            createdTask.AssignedToUser != null)
+        {
+            var taskAssignedEvent = new TaskAssignedEvent
+            {
+                TaskId = createdTask.Id,
+                ProjectId = createdTask.ProjectId,
+                TaskTitle = createdTask.Title,
+                AssignedToUserId = createdTask.AssignedToUserId.Value,
+                AssignedToEmail = createdTask.AssignedToUser.Email,
+                AssignedToName = createdTask.AssignedToUser.FullName,
+                AssignedByUserId = currentUserId,
+                AssignedAtUtc = DateTime.UtcNow
+            };
+
+            await _eventPublisher.PublishAsync(taskAssignedEvent, "task.assigned");
+        }
+
 
         return new TaskResponse
         {
@@ -157,19 +197,29 @@ public class TaskService : ITaskService
             throw new KeyNotFoundException("Task not found.");
         }
 
-        // Check project membership.
+        // Retrieve the project.
+        var project = await _projectRepository.GetByIdAsync(task.ProjectId);
+
+        if (project == null)
+        {
+            throw new KeyNotFoundException("Project not found.");
+        }
+
+        var isCurrentUserOwner = project.OwnerId == currentUserId;
+
         var membership = await _projectRepository.GetProjectMemberAsync(
             task.ProjectId,
             currentUserId);
 
-        if (membership == null)
+        // Allow the project owner or a project member to update tasks.
+        if (!isCurrentUserOwner && membership == null)
         {
             throw new UnauthorizedAccessException(
                 "You are not a member of this project.");
         }
 
         // Viewers cannot edit tasks.
-        if (membership.Role == ProjectRole.Viewer)
+        if (!isCurrentUserOwner && membership?.Role == ProjectRole.Viewer)
         {
             throw new UnauthorizedAccessException(
                 "You do not have permission to update tasks.");
@@ -178,15 +228,22 @@ public class TaskService : ITaskService
         // Validate the new assignee.
         if (request.AssignedToUserId.HasValue)
         {
-            var assigneeMembership = await _projectRepository.GetProjectMemberAsync(task.ProjectId, request.AssignedToUserId.Value);
+            var isAssigneeOwner =
+                project.OwnerId == request.AssignedToUserId.Value;
 
-            if (assigneeMembership == null)
+            var assigneeMembership =
+                await _projectRepository.GetProjectMemberAsync(
+                    task.ProjectId,
+                    request.AssignedToUserId.Value);
+
+            if (!isAssigneeOwner && assigneeMembership == null)
             {
                 throw new ArgumentException(
                     "The assigned user is not a member of this project.");
             }
         }
 
+        var previousAssigneeId = task.AssignedToUserId;
         task.Title = request.Title.Trim();
         task.Description = request.Description.Trim();
         task.AssignedToUserId = request.AssignedToUserId;
@@ -197,8 +254,28 @@ public class TaskService : ITaskService
         await _taskRepository.UpdateAsync(task);
 
         // Retrieve the updated task with assignee details.
-        var updatedTask = await _taskRepository.GetByIdForResponseAsync(
-            taskId);
+        var updatedTask = await _taskRepository.GetByIdForResponseAsync(taskId);
+
+
+        if (updatedTask.AssignedToUserId.HasValue &&
+            updatedTask.AssignedToUserId != previousAssigneeId &&
+            updatedTask.AssignedToUser != null)
+        {
+            var taskAssignedEvent = new TaskAssignedEvent
+            {
+                TaskId = updatedTask.Id,
+                ProjectId = updatedTask.ProjectId,
+                TaskTitle = updatedTask.Title,
+                AssignedToUserId = updatedTask.AssignedToUserId.Value,
+                AssignedToEmail = updatedTask.AssignedToUser.Email,
+                AssignedToName = updatedTask.AssignedToUser.FullName,
+                AssignedByUserId = currentUserId,
+                AssignedAtUtc = DateTime.UtcNow
+            };
+
+            await _eventPublisher.PublishAsync(taskAssignedEvent, "task.assigned");
+        }
+
 
         return new TaskResponse
         {
@@ -218,10 +295,7 @@ public class TaskService : ITaskService
     }
 
 
-    public async Task<TaskResponse> UpdateStatusAsync(
-        Guid taskId,
-        UpdateTaskStatusRequest request,
-        Guid currentUserId)
+    public async Task<TaskResponse> UpdateStatusAsync(Guid taskId, UpdateTaskStatusRequest request, Guid currentUserId)
     {
         if (taskId == Guid.Empty || currentUserId == Guid.Empty)
         {
@@ -257,7 +331,7 @@ public class TaskService : ITaskService
             throw new UnauthorizedAccessException(
                 "You do not have permission to update task status.");
         }
-
+        var previousStatus = task.Status;
         task.Status = request.Status;
         task.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -265,6 +339,25 @@ public class TaskService : ITaskService
 
         var updatedTask =
             await _taskRepository.GetByIdForResponseAsync(taskId);
+
+        if (previousStatus != task.Status)
+        {
+            var statusChangedEvent = new TaskStatusChangedEvent
+            {
+                TaskId = task.Id,
+                ProjectId = task.ProjectId,
+                TaskTitle = task.Title,
+                PreviousStatus = previousStatus.ToString(),
+                NewStatus = task.Status.ToString(),
+                AssignedToUserId = task.AssignedToUserId,
+                ChangedByUserId = currentUserId,
+                ChangedAtUtc = DateTime.UtcNow
+            };
+
+            await _eventPublisher.PublishAsync(
+                statusChangedEvent,
+                "task.status_changed");
+        }
 
         return new TaskResponse
         {

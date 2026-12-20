@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core.Domain\Core.Domain.csproj" />
+    <ProjectReference Include="..\..\Shared\BuildFlow.Contracts\BuildFlow.Contracts.csproj" />
   </ItemGroup>
 
 </Project>
