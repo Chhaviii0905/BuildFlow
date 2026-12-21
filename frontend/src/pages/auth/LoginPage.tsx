@@ -21,11 +21,7 @@ function LoginPage() {
 
     const [errorMessage, setErrorMessage] = useState("");
 
-    const {
-        register,
-        handleSubmit,
-        formState: { errors, isSubmitting }
-    } = useForm<LoginFormData>({
+    const { register, handleSubmit, formState: { errors, isSubmitting }} = useForm<LoginFormData>({
         resolver: zodResolver(loginSchema)
     });
 
