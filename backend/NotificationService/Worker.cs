@@ -1,6 +1,8 @@
 using BuildFlow.Contracts.Events;
+using Microsoft.AspNetCore.SignalR;
 using NotificationService.Data;
 using NotificationService.Entities;
+using NotificationService.Hubs;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using System.Text;
@@ -11,15 +13,18 @@ namespace NotificationService;
 public class Worker : BackgroundService
 {
     private readonly ILogger<Worker> _logger;
+    private readonly IHubContext<NotificationHub> _hubContext;
     private readonly IConnectionFactory _connectionFactory;
     private readonly IServiceScopeFactory _scopeFactory;
 
     public Worker(
         ILogger<Worker> logger,
+        IHubContext<NotificationHub> hubContext,
         IConnectionFactory connectionFactory,
         IServiceScopeFactory scopeFactory)
     {
         _logger = logger;
+        _hubContext = hubContext;
         _connectionFactory = connectionFactory;
         _scopeFactory = scopeFactory;
     }
@@ -183,6 +188,34 @@ public class Worker : BackgroundService
                             notification.TaskId,
                             notification.UserId,
                             notification.Type);
+
+                        // Push notification to the specific user through SignalR
+                        try
+                        {
+                            await _hubContext.Clients
+                                .Group(notification.UserId.ToString())
+                                .SendAsync("ReceiveNotification", new
+                                {
+                                    notification.Id,
+                                    notification.TaskId,
+                                    notification.Title,
+                                    notification.Message,
+                                    notification.Type,
+                                    notification.IsRead,
+                                    notification.CreatedAtUtc
+                                }, stoppingToken);
+
+                            _logger.LogInformation(
+                                "Real-time notification sent to UserId: {UserId}",
+                                notification.UserId);
+                        }
+                        catch (Exception signalRException)
+                        {
+                            _logger.LogError(
+                                signalRException,
+                                "Notification saved, but SignalR delivery failed for UserId: {UserId}",
+                                notification.UserId);
+                        }
                     }
                     else
                     {
