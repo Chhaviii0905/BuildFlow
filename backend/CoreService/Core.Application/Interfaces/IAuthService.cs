@@ -6,5 +6,9 @@ public interface IAuthService
 {
     Task<RegisterResponse> RegisterAsync(RegisterRequest request);
 
-    Task<LoginResponse> LoginAsync(LoginRequest request);
+    Task<AuthSessionResult> LoginAsync(LoginRequest request);
+
+    Task<AuthSessionResult> RefreshAsync(string refreshToken);
+
+    Task LogoutAsync(string? refreshToken);
 }

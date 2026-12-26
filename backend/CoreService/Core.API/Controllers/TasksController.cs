@@ -1,5 +1,4 @@
-﻿
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Core.Application.DTOs.Common;
 using Core.Application.DTOs.Tasks;
 using Core.Application.Interfaces;
@@ -64,32 +63,49 @@ public class TasksController : ControllerBase
     }
 
     [HttpGet("project/{projectId:guid}")]
-    public async Task<IActionResult> GetByProjectId(Guid projectId)
+    public async Task<IActionResult> GetByProjectId(
+    Guid projectId,
+    [FromQuery] TaskFilterRequest filters)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userIdClaim = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
 
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return Unauthorized(ApiResponseFactory.Failure<object>(401, "Invalid user authentication."));
+            return Unauthorized(
+                ApiResponseFactory.Failure<object>(
+                    401, "Invalid user authentication."));
         }
 
         try
         {
             var tasks = await _taskService.GetByProjectIdAsync(
                 projectId,
-                userId);
+                userId,
+                filters);
 
-            return Ok(ApiResponseFactory.Success(200, "Project tasks retrieved successfully.",  tasks));
+            return Ok(ApiResponseFactory.Success(
+                200,
+                "Project tasks retrieved successfully.",
+                tasks));
         }
         catch (UnauthorizedAccessException ex)
         {
-            return StatusCode(403, ApiResponseFactory.Failure<object>(403, ex.Message));
+            return StatusCode(403,
+                ApiResponseFactory.Failure<object>(403, ex.Message));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(
+                ApiResponseFactory.Failure<object>(404, ex.Message));
         }
         catch (ArgumentException ex)
         {
-            return BadRequest(ApiResponseFactory.Failure<object>(400, ex.Message));
+            return BadRequest(
+                ApiResponseFactory.Failure<object>(400, ex.Message));
         }
     }
+
 
     [HttpPut("{taskId:guid}")]
     public async Task<IActionResult> Update(
@@ -151,6 +167,42 @@ public class TasksController : ControllerBase
         catch (ArgumentException ex)
         {
             return BadRequest(ApiResponseFactory.Failure<object>(400, ex.Message));
+        }
+    }
+
+    [HttpDelete("{taskId:guid}")]
+    public async Task<IActionResult> Delete(Guid taskId)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!Guid.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized(
+                ApiResponseFactory.Failure<object>(
+                    401, "Invalid user authentication."));
+        }
+
+        try
+        {
+            await _taskService.DeleteAsync(taskId, userId);
+
+            return Ok(ApiResponseFactory.Success<object>(
+                200, "Task deleted successfully.", null));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(403,
+                ApiResponseFactory.Failure<object>(403, ex.Message));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(
+                ApiResponseFactory.Failure<object>(404, ex.Message));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(
+                ApiResponseFactory.Failure<object>(400, ex.Message));
         }
     }
 }

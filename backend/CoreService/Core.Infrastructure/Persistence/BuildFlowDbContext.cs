@@ -16,6 +16,7 @@ namespace Core.Infrastructure.Persistence
         public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
         public DbSet<TaskItem> TaskItems => Set<TaskItem>();
         public DbSet<Comment> Comments => Set<Comment>();
+        public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -92,6 +93,33 @@ namespace Core.Infrastructure.Persistence
             modelBuilder.Entity<ProjectMember>()
                 .HasIndex(pm => new { pm.ProjectId, pm.UserId })
                 .IsUnique();
+
+            // RefreshToken -> User
+            modelBuilder.Entity<RefreshToken>()
+                .HasOne(rt => rt.User)
+                .WithMany()
+                .HasForeignKey(rt => rt.UserId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // RefreshToken configuration
+            modelBuilder.Entity<RefreshToken>()
+                .Property(rt => rt.TokenHash)
+                .HasMaxLength(64)
+                .IsRequired();
+
+            modelBuilder.Entity<RefreshToken>()
+                .Property(rt => rt.ReplacedByTokenHash)
+                .HasMaxLength(64);
+
+            modelBuilder.Entity<RefreshToken>()
+                .HasIndex(rt => rt.TokenHash)
+                .IsUnique();
+
+            modelBuilder.Entity<RefreshToken>()
+                .HasIndex(rt => rt.UserId);
+
+            modelBuilder.Entity<RefreshToken>()
+                .HasIndex(rt => rt.FamilyId);
         }
 
     }

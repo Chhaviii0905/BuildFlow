@@ -137,26 +137,57 @@ public class TaskService : ITaskService
         };
     }
 
-    public async Task<IReadOnlyList<TaskResponse>> GetByProjectIdAsync(Guid projectId, Guid currentUserId)
+    public async Task<IReadOnlyList<TaskResponse>> GetByProjectIdAsync(Guid projectId, Guid currentUserId, TaskFilterRequest filters)
     {
         if (projectId == Guid.Empty || currentUserId == Guid.Empty)
         {
             throw new ArgumentException("Invalid project or user ID.");
         }
 
-        // Verify that the current user belongs to this project.
+        filters ??= new TaskFilterRequest();
+
+        // Validate filter values.
+        if (filters.Status.HasValue &&
+            !Enum.IsDefined(typeof(TaskStatus), filters.Status.Value))
+        {
+            throw new ArgumentException("Invalid task status filter.");
+        }
+
+        if (filters.Priority.HasValue &&
+            !Enum.IsDefined(typeof(TaskPriority), filters.Priority.Value))
+        {
+            throw new ArgumentException("Invalid task priority filter.");
+        }
+
+        if (filters.AssignedToUserId == Guid.Empty)
+        {
+            throw new ArgumentException("Invalid assignee ID.");
+        }
+
+        // Verify that the project exists.
+        var project = await _projectRepository.GetByIdAsync(projectId);
+
+        if (project == null)
+        {
+            throw new KeyNotFoundException("Project not found.");
+        }
+
+        // Allow the project owner or an existing member to view tasks.
+        var isProjectOwner = project.OwnerId == currentUserId;
+
         var membership = await _projectRepository.GetProjectMemberAsync(
             projectId,
             currentUserId);
 
-        if (membership == null)
+        if (!isProjectOwner && membership == null)
         {
             throw new UnauthorizedAccessException(
                 "You are not a member of this project.");
         }
 
-        // Viewers can read tasks, but cannot create or modify them.
-        var tasks = await _taskRepository.GetByProjectIdAsync(projectId);
+        var tasks = await _taskRepository.GetByProjectIdAsync(
+            projectId,
+            filters);
 
         return tasks.Select(task => new TaskResponse
         {
@@ -175,10 +206,7 @@ public class TaskService : ITaskService
         }).ToList();
     }
 
-    public async Task<TaskResponse> UpdateAsync(
-    Guid taskId,
-    UpdateTaskRequest request,
-    Guid currentUserId)
+    public async Task<TaskResponse> UpdateAsync(Guid taskId, UpdateTaskRequest request, Guid currentUserId)
     {
         if (taskId == Guid.Empty || currentUserId == Guid.Empty)
         {
@@ -374,5 +402,31 @@ public class TaskService : ITaskService
             CreatedAtUtc = updatedTask.CreatedAtUtc,
             UpdatedAtUtc = updatedTask.UpdatedAtUtc
         };
+    }
+
+    public async Task DeleteAsync(Guid taskId, Guid currentUserId)
+    {
+        if (taskId == Guid.Empty || currentUserId == Guid.Empty)
+            throw new ArgumentException("Invalid task or user ID.");
+
+        var task = await _taskRepository.GetByIdAsync(taskId);
+
+        if (task == null || task.IsDeleted)
+            throw new KeyNotFoundException("Task not found.");
+
+        var project = await _projectRepository.GetByIdAsync(task.ProjectId);
+
+        if (project == null)
+            throw new KeyNotFoundException("Project not found.");
+
+        // Only the actual project owner can delete tasks.
+        if (project.OwnerId != currentUserId)
+            throw new UnauthorizedAccessException(
+                "Only the project owner can delete tasks.");
+
+        task.IsDeleted = true;
+        task.DeletedAtUtc = DateTime.UtcNow;
+
+        await _taskRepository.UpdateAsync(task);
     }
 }
