@@ -1,12 +1,12 @@
 # BuildFlow 🚀
 
-**A collaborative project and task management platform built with React, ASP.NET Core, and a microservices-oriented architecture.**
+**A collaborative project and task management platform built with React, TypeScript, ASP.NET Core 10, and a microservices-oriented architecture.**
 
-BuildFlow is a full-stack project management application designed to help teams organize projects, manage tasks, assign responsibilities, and track progress through a centralized workspace.
+BuildFlow is a full-stack project management application designed to help teams organize projects, manage tasks, assign responsibilities, collaborate through comments, and track progress from a centralized workspace.
 
-The application uses React and TypeScript for the frontend, ASP.NET Core for backend business operations, and an event-driven Notification Service powered by RabbitMQ and SignalR.
+The application combines a React frontend with two independently running ASP.NET Core services. RabbitMQ enables asynchronous communication between services, while SignalR delivers real-time notifications to users.
 
-The project focuses on Clean Architecture, secure authentication, service separation, asynchronous messaging, and real-time communication.
+The project demonstrates practical implementation of Clean Architecture, JWT authentication, refresh-token rotation, role-based authorization, database separation, asynchronous messaging, and real-time communication.
 
 ---
 
@@ -14,8 +14,14 @@ The project focuses on Clean Architecture, secure authentication, service separa
 
 ### Authentication & Authorization
 - User registration and login.
-- JWT-based authentication.
+- JWT-based access-token authentication.
+- Short-lived access tokens.
+- Refresh tokens with rotation and server-side hashed storage.
+- HttpOnly refresh-token cookies.
+- Refresh-token revocation on logout.
+- Refresh-token reuse detection and token-family revocation.
 - Protected frontend routes.
+- Automatic access-token refresh through Axios interceptors.
 - Authenticated API requests.
 - Project-level role-based access control.
 
@@ -23,38 +29,51 @@ The project focuses on Clean Architecture, secure authentication, service separa
 - Create and manage projects.
 - View project details and metadata.
 - Manage project team members.
-- Assign project roles to members.
-- Control project access based on membership.
+- Add team members using their email addresses.
+- Assign project roles.
+- Control access based on project ownership and membership.
 - Track project ownership.
 
 ### Task Management
 - Create, update, and manage project tasks.
 - Assign tasks to project members.
-- Set task priorities: Low, Medium, High, and Critical.
-- Track task statuses: To Do, In Progress, In Review, and Completed.
+- Set priorities: Low, Medium, High, and Critical.
+- Track statuses: To Do, In Progress, In Review, and Completed.
 - Set task due dates.
+- Filter and search tasks.
 - View task assignments and progress.
+- Soft-delete tasks instead of immediately removing their records.
+
+### Task Collaboration
+- Add comments to tasks.
+- Edit existing comments.
+- Delete comments.
+- Apply authorization rules to comment operations.
+- Restrict comment operations according to project roles and comment ownership.
 
 ### Real-Time Notification System
-- Separate Notification Service with its own database.
+- Independent Notification Service.
 - RabbitMQ-based asynchronous event communication.
-- Publish task assignment and task status change events.
-- Consume events through a background worker.
-- Persist notifications independently of the Core Service.
-- Deliver real-time notifications using SignalR.
-- Display notification history in the frontend.
+- Publish task assignment and task status-change events.
+- Consume events using a .NET background worker.
+- Persist notifications in a separate database.
+- Deliver real-time notifications through SignalR.
+- JWT-authenticated SignalR connections.
+- User-specific notification delivery.
+- Automatic SignalR reconnection.
+- Retrieve stored notifications through REST APIs.
+- Display notification history.
 - Track unread notification counts.
 - Mark notifications as read.
-- Automatically reconnect SignalR when the connection is interrupted.
-- Retrieve stored notifications through REST APIs.
 
 ### Application Architecture
 - Clean Architecture in the Core Service.
 - Separation of API, Application, Domain, and Infrastructure layers.
-- Service-based business logic.
+- Dependency injection and service-based business logic.
 - Standardized API response structure.
-- Entity Framework Core for database operations.
+- Entity Framework Core database operations.
 - Independent database ownership for backend services.
+- Shared event contracts through `BuildFlow.Contracts`.
 
 ---
 
@@ -66,17 +85,17 @@ The project focuses on Clean Architecture, secure authentication, service separa
 | UI | HTML, CSS, Lucide React |
 | Forms & Validation | React Hook Form, Zod |
 | API Communication | Axios |
-| Backend | C#, ASP.NET Core Web API (.NET 9) |
+| Backend | C#, ASP.NET Core Web API (.NET 10) |
 | Architecture | Clean Architecture |
-| ORM | Entity Framework Core |
+| ORM | Entity Framework Core 10 |
 | Database | Microsoft SQL Server |
 | Authentication | JWT Bearer Authentication |
+| Refresh Tokens | HttpOnly Cookies, SHA-256 Hashing, Token Rotation |
 | Message Broker | RabbitMQ |
 | Background Processing | .NET BackgroundService |
 | Real-time Communication | SignalR |
 | API Documentation | Swagger / OpenAPI |
-| Version Control | Git, GitHub |
-| Containerization | Docker (planned) |
+| Version Control | Git |
 
 ---
 
@@ -84,8 +103,10 @@ The project focuses on Clean Architecture, secure authentication, service separa
 
 BuildFlow consists of two independently running backend services.
 
-1. **Core Service** – Responsible for authentication, projects, team members, tasks, and application business logic.
-2. **Notification Service** – Responsible for asynchronous event processing, notification persistence, and real-time notification delivery.
+1. **Core Service:** Handles authentication, users, projects, team members, tasks, comments, and core business operations.
+2. **Notification Service:** Handles asynchronous event consumption, notification persistence, notification APIs, and real-time notification delivery.
+
+A shared contracts library defines the event models exchanged between services.
 
 ### Project Structure
 
@@ -93,7 +114,6 @@ BuildFlow consists of two independently running backend services.
 BuildFlow/
 │
 ├── backend/
-│   │
 │   ├── CoreService/
 │   │   ├── Core.API/
 │   │   ├── Core.Application/
@@ -101,48 +121,59 @@ BuildFlow/
 │   │   ├── Core.Infrastructure/
 │   │   └── CoreService.sln
 │   │
-│   └── NotificationService/
+│   ├── NotificationService/
+│   │
+│   └── BuildFlow.Contracts/
 │
 ├── frontend/
 │
-├── docker/                 # Planned
 ├── docs/
-├── docker-compose.yml      # Planned
 │
+├── .gitignore
 └── README.md
 ```
 
 ### Backend – Clean Architecture
 
 **Core.API**
-- Handles HTTP requests and responses.
+- Handles incoming HTTP requests and responses.
 - Exposes REST API endpoints.
-- Configures authentication, authorization, middleware, and dependency injection.
+- Configures authentication and authorization.
+- Configures middleware, CORS, and dependency injection.
+- Provides API documentation through Swagger.
 
 **Core.Application**
 - Contains application services and business workflows.
-- Defines interfaces, DTOs, and application-level operations.
+- Defines interfaces, DTOs, and application operations.
+- Coordinates business use cases.
 
 **Core.Domain**
 - Contains core entities, enums, and domain models.
-- Represents the business concepts and rules.
+- Represents business concepts and domain rules.
 
 **Core.Infrastructure**
 - Implements database access and external infrastructure dependencies.
 - Handles Entity Framework Core and SQL Server operations.
-- Implements integrations such as RabbitMQ event publishing.
+- Implements repository interfaces.
+- Integrates with RabbitMQ for event publishing.
 
 **NotificationService**
 
-An independent service responsible for processing notifications.
+An independent ASP.NET Core service responsible for notification processing.
 
 Its responsibilities include:
 - Consuming task-related events from RabbitMQ.
 - Processing messages using a background worker.
-- Saving notification records to its own SQL Server database.
-- Exposing REST APIs to retrieve notifications.
+- Saving notification records in its own database.
+- Exposing REST APIs for notification retrieval and management.
 - Managing notification read/unread status.
 - Delivering real-time updates through SignalR.
+
+**BuildFlow.Contracts**
+
+A shared library containing event contracts used for communication between the Core Service and Notification Service.
+
+This keeps event structures consistent across both services.
 
 ---
 
@@ -155,14 +186,14 @@ BuildFlow uses RabbitMQ to enable asynchronous communication between the Core Se
 ```text
                  React Frontend
                        |
-                 HTTP / REST APIs
+                  HTTP / REST
                        |
                        v
                 +--------------+
                 |  Core Service |
                 +--------------+
                        |
-                Task Events
+                 Task Events
                        |
                        v
                 +--------------+
@@ -184,7 +215,7 @@ BuildFlow uses RabbitMQ to enable asynchronous communication between the Core Se
              | Notification DB    |
              +--------------------+
                        |
-                SignalR Push
+                 SignalR Push
                        |
                        v
                  React Frontend
@@ -204,7 +235,16 @@ BuildFlow uses RabbitMQ to enable asynchronous communication between the Core Se
 - Consumed by the Notification Service.
 - Creates a notification for the assigned user when applicable.
 
-The Notification Service processes events independently of the Core Service, allowing notification processing to continue separately from the main application workflow.
+The Core Service publishes events without directly managing notification persistence. The Notification Service processes these events independently.
+
+### RabbitMQ Configuration
+
+- Exchange: `buildflow.events`
+- Queue: `notification.events`
+- Routing key: `task.assigned`
+- Binding pattern: `task.*`
+
+The Notification Service consumes messages through a background worker.
 
 ### SignalR Real-Time Communication
 
@@ -213,24 +253,44 @@ SignalR delivers notifications to authenticated users without requiring a page r
 Implemented functionality:
 - JWT-authenticated SignalR connections.
 - User-specific SignalR groups.
-- Server-side group assignment based on the authenticated user's identity.
+- Server-side group assignment based on authenticated user identity.
 - Real-time notification delivery.
 - Automatic reconnection with retry delays.
 - Persistent notification records for later retrieval.
 
 ---
 
-## 🔐 Authentication Flow
+## 🔐 Authentication & Refresh-Token Flow
 
 BuildFlow uses JWT Bearer Authentication to secure API endpoints and SignalR connections.
 
+### Access Token Flow
+
 1. A user registers or logs in through the React application.
 2. The Core API validates the user's credentials.
-3. A JWT is generated and returned to the frontend.
-4. Authentication information is maintained by the frontend.
+3. An access token is generated and returned to the frontend.
+4. The frontend stores the authentication response.
 5. Axios attaches the access token to authenticated API requests.
-6. The backend validates the token before allowing access to protected resources.
-7. The Notification Service also validates JWT authentication for its protected APIs and SignalR hub.
+6. Backend services validate the token before allowing access to protected resources.
+
+### Refresh Token Flow
+
+BuildFlow implements refresh tokens to maintain authenticated sessions without requiring users to log in whenever their access token expires.
+
+The implemented flow includes:
+
+1. Login generates an access token and a refresh token.
+2. The refresh token is sent through an HttpOnly cookie.
+3. Only a SHA-256 hash of the refresh token is stored in the database.
+4. When the access token expires, the frontend calls the refresh endpoint.
+5. The Core API validates and rotates the refresh token.
+6. A new access token and refresh token are issued.
+7. The previous refresh token is revoked.
+8. Logout revokes the associated refresh-token family.
+
+Refresh-token reuse detection is also implemented to revoke a token family when a previously revoked token is reused.
+
+The Notification Service validates JWT authentication for its protected APIs and SignalR hub.
 
 ---
 
@@ -247,12 +307,14 @@ The Core Service owns its application data, including:
 - Project Members
 - Tasks
 - Comments
+- Refresh Tokens
 
 ### Notification Service Database
 
 The Notification Service maintains its own database containing notification records.
 
 Each notification includes information such as:
+
 - Notification ID
 - Task ID
 - User ID
@@ -278,7 +340,7 @@ The Notification Service exposes REST APIs for notification retrieval and manage
 | GET | `/api/notifications/unread-count` | Retrieve unread notification count |
 | PATCH | `/api/notifications/{id}/read` | Mark a notification as read |
 
-**SignalR Hub**
+### SignalR Hub
 
 ```text
 /hubs/notifications
@@ -294,9 +356,9 @@ Follow these steps to run BuildFlow locally.
 
 ### Prerequisites
 
-Make sure you have the following installed:
+Install the following:
 
-- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [Node.js](https://nodejs.org/)
 - npm
 - [Microsoft SQL Server](https://www.microsoft.com/en-us/sql-server)
@@ -304,7 +366,7 @@ Make sure you have the following installed:
 - [RabbitMQ](https://www.rabbitmq.com/)
 - Git
 
-### 1. Clone the repository
+### 1. Clone the Repository
 
 ```bash
 git clone <YOUR_REPOSITORY_URL>
@@ -313,13 +375,13 @@ cd BuildFlow
 
 ### 2. Configure the Core Service
 
-Navigate to the Core Service:
+Navigate to the Core Service directory:
 
 ```bash
 cd backend/CoreService
 ```
 
-Configure the SQL Server connection string and JWT secret using .NET User Secrets.
+Configure the SQL Server connection string and JWT signing key using .NET User Secrets.
 
 ```bash
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<YOUR_SQL_SERVER_CONNECTION_STRING>" --project Core.API
@@ -327,12 +389,14 @@ dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<YOUR_SQL_SERVER_
 dotnet user-secrets set "Jwt:Key" "<YOUR_SECURE_JWT_SECRET>" --project Core.API
 ```
 
-Configure the remaining JWT settings in the application configuration:
+Configure the remaining JWT settings in the application's configuration:
 
 - Issuer: `BuildFlow`
 - Audience: `BuildFlow.Client`
 
-Do not commit database credentials or JWT secrets to source control.
+Also configure any required RabbitMQ connection settings using the configuration keys defined in the application.
+
+Do not commit database credentials, JWT secrets, or broker credentials to source control.
 
 ### 3. Apply Core Database Migrations
 
@@ -360,13 +424,13 @@ Configure the Notification Service with:
 - JWT validation settings matching the Core Service.
 - RabbitMQ connection settings matching your RabbitMQ instance.
 
-Apply its database migrations if required, then run its ASP.NET Core application.
+Apply its database migrations using the Notification Service's actual startup and migration project configuration.
 
-Use the Notification Service project file as the startup project.
+Run the Notification Service ASP.NET Core application.
 
 ### 6. Configure the Frontend
 
-Open another terminal and navigate to the frontend:
+Open another terminal:
 
 ```bash
 cd frontend
@@ -397,21 +461,52 @@ Vite will display the local development URL in the terminal.
 
 Open that URL in your browser to access BuildFlow.
 
-**Important:** Ensure SQL Server, RabbitMQ, Core Service, and Notification Service are running before testing the complete notification workflow.
+**Important:** Ensure SQL Server, RabbitMQ, Core Service, and Notification Service are running before testing the complete application and notification workflow.
+
+---
+
+## 🔒 Security Considerations
+
+BuildFlow incorporates several security-related implementation practices:
+
+- Password hashing through ASP.NET Core password-hashing functionality.
+- JWT-based authentication.
+- Refresh tokens stored as hashes rather than plaintext.
+- HttpOnly refresh-token cookies.
+- Refresh-token rotation and revocation.
+- Project-level role-based authorization.
+- Protected API endpoints.
+- Authenticated SignalR connections.
+- Configuration-based management of sensitive values.
+
+For production deployment:
+
+- Use HTTPS everywhere.
+- Set refresh-token cookies with `Secure` and appropriate `SameSite` settings.
+- Store secrets in environment variables or a dedicated secret manager.
+- Restrict CORS to trusted frontend origins.
+- Use secure database credentials and network access restrictions.
+- Configure appropriate RabbitMQ authentication and permissions.
+- Never expose signing keys, database passwords, or broker credentials in the frontend.
 
 ---
 
 ## 🗺️ Development Roadmap
 
-The following items represent the remaining development work and potential enhancements.
+### Deployment & Infrastructure
+- [ ] Prepare production-specific configuration.
+- [ ] Add Dockerfiles for backend services and frontend.
+- [ ] Configure Docker Compose for local orchestration.
+- [ ] Deploy the application to cloud hosting.
+- [ ] Configure HTTPS, production CORS, and secure cookies.
+- [ ] Establish a CI/CD workflow.
 
-### Pending
-- [ ] Complete and verify task collaboration workflows, including comments.
-- [ ] Add automated backend unit and integration tests.
+### Testing & Reliability
+- [ ] Add automated backend unit tests.
+- [ ] Add backend integration tests.
 - [ ] Add React component tests.
-- [ ] Containerize services using Docker.
-- [ ] Configure Docker Compose for the complete application.
-- [ ] Improve deployment and CI/CD workflows.
+- [ ] Add end-to-end authentication and refresh-token tests.
+- [ ] Improve event-processing reliability and failure handling.
 
 ### Future Enhancements
 - [ ] Introduce an API Gateway using YARP.
@@ -426,14 +521,15 @@ The following items represent the remaining development work and potential enhan
 
 ## 🎯 Project Goals
 
-BuildFlow is a hands-on full-stack engineering project designed to demonstrate practical software development concepts, including:
+BuildFlow is a hands-on full-stack engineering project designed to demonstrate practical software development and architectural concepts, including:
 
 - Building REST APIs using ASP.NET Core.
 - Applying Clean Architecture and separation of concerns.
 - Implementing secure authentication and authorization.
+- Designing refresh-token rotation and session management.
 - Developing reusable React and TypeScript components.
 - Managing relational data using SQL Server and EF Core.
-- Designing independent backend services.
+- Designing independently deployable backend services.
 - Implementing asynchronous communication using RabbitMQ.
 - Building background workers for event processing.
 - Implementing real-time communication using SignalR.
@@ -444,6 +540,6 @@ BuildFlow is a hands-on full-stack engineering project designed to demonstrate p
 
 ## 👩‍💻 Author
 
-Developed as a hands-on full-stack engineering project using React, TypeScript, C#, ASP.NET Core, RabbitMQ, and SignalR.
+Developed as a hands-on full-stack engineering project using React, TypeScript, C#, ASP.NET Core, SQL Server, RabbitMQ, and SignalR.
 
 **BuildFlow — Plan better. Collaborate smarter. Deliver together.**
