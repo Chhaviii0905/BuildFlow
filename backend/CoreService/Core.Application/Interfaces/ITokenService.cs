@@ -6,4 +6,6 @@ namespace Core.Application.Interfaces;
 public interface ITokenService
 {
     AccessTokenResult CreateAccessToken(User user);
+    string GenerateRefreshToken();
+    string HashRefreshToken(string refreshToken);
 }

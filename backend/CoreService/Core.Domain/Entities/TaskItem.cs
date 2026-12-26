@@ -35,4 +35,7 @@ public class TaskItem
     public TaskStatus Status { get; set; } = TaskStatus.Todo;
     public TaskPriority Priority { get; set; } = TaskPriority.Medium;
     public DateTime? UpdatedAtUtc { get; set; }
+
+    public bool IsDeleted { get; set; } = false;
+    public DateTime? DeletedAtUtc { get; set; }
 }
