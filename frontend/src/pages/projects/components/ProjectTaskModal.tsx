@@ -1,7 +1,16 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { X, Plus, Pencil, CalendarDays, Flag, UserRound, AlignLeft } from "lucide-react";
+import {
+  X,
+  Plus,
+  Pencil,
+  CalendarDays,
+  Flag,
+  UserRound,
+  AlignLeft,
+  Sparkles
+} from "lucide-react";
 
 import { createTask, updateTask } from "../../../services/taskService";
 
@@ -11,6 +20,7 @@ import type { ProjectMember } from "../../../types/projectMember";
 
 import "./ProjectTaskModal.css";
 import { formatDateTime } from "../../../utils/dateUtils";
+import { showError, showToast } from "../../../utils/swal";
 
 interface ProjectTaskModalProps {
   projectId: string;
@@ -29,7 +39,6 @@ function ProjectTaskModal({
   onTaskCreated,
   onTaskUpdated
 }: ProjectTaskModalProps) {
-
   const isEditMode = Boolean(task);
 
   const [title, setTitle] = useState(task?.title ?? "");
@@ -47,14 +56,15 @@ function ProjectTaskModal({
   );
 
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
 
     if (title.trim().length < 3) {
-      setError("Task title must contain at least 3 characters.");
+      showError(
+        "Invalid task title",
+        "Task title must contain at least 3 characters."
+      );
       return;
     }
 
@@ -73,7 +83,6 @@ function ProjectTaskModal({
 
       if (isEditMode && task) {
         const updatedTask = await updateTask(task.id, payload);
-
         onTaskUpdated?.(updatedTask);
       } else {
         const createdTask = await createTask({
@@ -84,18 +93,24 @@ function ProjectTaskModal({
         onTaskCreated(createdTask);
       }
 
-      onClose();
+      showToast(
+        isEditMode
+          ? "Task updated successfully."
+          : "Task created successfully."
+      );
 
+      onClose();
     } catch (err: unknown) {
       const apiError = err as {
         response?: { data?: { message?: string } };
         message?: string;
       };
 
-      setError(
+      showError(
+        isEditMode ? "Unable to update task" : "Unable to create task",
         apiError.response?.data?.message ||
-        apiError.message ||
-        `Unable to ${isEditMode ? "update" : "create"} task. Please try again.`
+          apiError.message ||
+          `Unable to ${isEditMode ? "update" : "create"} task. Please try again.`
       );
     } finally {
       setSubmitting(false);
@@ -118,20 +133,26 @@ function ProjectTaskModal({
         aria-labelledby="task-modal-title"
       >
         <div className="task-modal-header">
-          <div>
-            <span className="task-modal-eyebrow">
-              PROJECT WORKSPACE
-            </span>
+          <div className="task-modal-heading">
+            <div className="task-modal-icon">
+              {isEditMode ? <Pencil size={19} /> : <Sparkles size={19} />}
+            </div>
 
-            <h2 id="task-modal-title">
-              {isEditMode ? "Edit task" : "Create a task"}
-            </h2>
+            <div>
+              <span className="task-modal-eyebrow">
+                PROJECT WORKSPACE
+              </span>
 
-            <p>
-              {isEditMode
-                ? "Update task details and assignments."
-                : "Add a new task and assign it to your team."}
-            </p>
+              <h2 id="task-modal-title">
+                {isEditMode ? "Edit task" : "Create a task"}
+              </h2>
+
+              <p>
+                {isEditMode
+                  ? "Update task details and assignments."
+                  : "Add a new task and assign it to your team."}
+              </p>
+            </div>
           </div>
 
           <button
@@ -147,13 +168,6 @@ function ProjectTaskModal({
 
         <form onSubmit={handleSubmit}>
           <div className="task-modal-body">
-
-            {error && (
-              <div className="task-modal-error">
-                {error}
-              </div>
-            )}
-
             <div className="task-form-group">
               <label htmlFor="taskTitle">
                 Task title <span>*</span>
@@ -210,10 +224,7 @@ function ProjectTaskModal({
                   <option value="">Unassigned</option>
 
                   {members.map((member) => (
-                    <option
-                      key={member.id}
-                      value={member.userId}
-                    >
+                    <option key={member.id} value={member.userId}>
                       {member.fullName}
                     </option>
                   ))}
@@ -230,9 +241,7 @@ function ProjectTaskModal({
                   id="taskPriority"
                   value={priority}
                   onChange={(event) =>
-                    setPriority(
-                      Number(event.target.value) as TaskPriority
-                    )
+                    setPriority(Number(event.target.value) as TaskPriority)
                   }
                   disabled={submitting}
                 >
@@ -258,7 +267,6 @@ function ProjectTaskModal({
                 disabled={submitting}
               />
             </div>
-
           </div>
 
           <div className="task-modal-footer">
@@ -283,7 +291,7 @@ function ProjectTaskModal({
                   {isEditMode ? (
                     <Pencil size={16} />
                   ) : (
-                    <Plus size={16} />
+                    <Plus size={17} />
                   )}
 
                   {isEditMode ? "Save changes" : "Create task"}

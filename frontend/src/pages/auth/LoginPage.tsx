@@ -3,45 +3,50 @@ import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import axios from "axios";
-import { useState } from "react";
-
+import { useEffect, useState } from "react";
 import AuthLayout from "../../layouts/AuthLayout";
 import FormInput from "../../components/forms/FormInput";
 import Button from "../../components/common/Button";
-
 import { loginSchema, type LoginFormData } from "./loginSchema";
 import { useAuth } from "../../context/AuthContext";
 import type { ApiResponse } from "../../types/api";
+import { useLocation } from "react-router-dom";
+import { showError, showToast } from "../../utils/swal";
 
 import "./AuthPage.css";
 
 function LoginPage() {
     const navigate = useNavigate();
     const { login } = useAuth();
+    const location = useLocation();
+    const successMessage = location.state?.successMessage as string | undefined;
 
-    const [errorMessage, setErrorMessage] = useState("");
+    useEffect(() => {
+        if (successMessage) {
+            showToast(successMessage);
+        }
+    }, [successMessage]);
 
-    const { register, handleSubmit, formState: { errors, isSubmitting }} = useForm<LoginFormData>({
+    const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginFormData>({
         resolver: zodResolver(loginSchema)
     });
 
     const onSubmit = async (data: LoginFormData) => {
-        setErrorMessage("");
-
         try {
             await login(data);
 
             navigate("/dashboard", { replace: true });
         } catch (error: unknown) {
             if (axios.isAxiosError<ApiResponse<unknown>>(error)) {
-                setErrorMessage(
+                showError(
+                    "Unable to sign in",
                     error.response?.data?.message ??
                     "Unable to connect to the server. Please try again."
                 );
             } else if (error instanceof Error) {
-                setErrorMessage(error.message);
+                showError("Unable to sign in", error.message);
             } else {
-                setErrorMessage("Something went wrong. Please try again.");
+                showError("Unable to sign in", "Something went wrong. Please try again.");
             }
         }
     };
@@ -59,12 +64,6 @@ function LoginPage() {
                     Sign in to pick up right where you left off.
                 </p>
             </div>
-
-            {errorMessage && (
-                <div className="error-message" role="alert">
-                    {errorMessage}
-                </div>
-            )}
 
             <form onSubmit={handleSubmit(onSubmit)}>
                 <FormInput

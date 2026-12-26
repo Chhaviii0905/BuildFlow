@@ -1,5 +1,5 @@
 .auth-form-header {
-    margin-bottom: 28px;
+    margin-bottom: 18px;
 }
 
 .auth-form-eyebrow {
@@ -41,7 +41,7 @@
     flex-direction: column;
     gap: 7px;
 
-    margin-bottom: 17px;
+    margin-bottom: 11px;
 }
 
 .auth-form-content .form-group label {
@@ -96,10 +96,11 @@
     width: 100%;
     min-height: 46px;
     margin-top: 5px;
+    box-shadow: 0 7px 18px rgba(99, 91, 255, 0.16);
 }
 
 .auth-form-footer {
-    margin-top: 25px;
+    margin-top: 14px;
 
     text-align: center;
     color: var(--color-text-secondary);

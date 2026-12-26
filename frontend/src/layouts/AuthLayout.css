@@ -4,21 +4,22 @@
     width: 100%;
     height: 100vh;
     height: 100dvh;
-    padding: 16px;
+    padding: 10px;
     display: grid;
     place-items: center;
     overflow: hidden;
     box-sizing: border-box;
 
     background:
-        radial-gradient(circle at 10% 10%, #eeedff 0, transparent 35%),
-        radial-gradient(circle at 90% 90%, #e9eaff 0, transparent 35%),
-        #f5f6fb;
+        radial-gradient(circle at 12% 12%, rgba(99, 91, 255, 0.13) 0, transparent 30rem),
+        radial-gradient(circle at 88% 82%, rgba(82, 183, 162, 0.11) 0, transparent 26rem),
+        radial-gradient(circle at 76% 18%, rgba(57, 133, 220, 0.065) 0, transparent 22rem),
+        linear-gradient(145deg, #fafaff 0%, #f7f9fd 55%, #f7fbff 100%);
 }
 
 .auth-card {
     width: min(1120px, 100%);
-    height: min(720px, calc(100dvh - 32px));
+    height: min(680px, calc(100dvh - 20px));
     min-height: 0;
 
     display: grid;
@@ -40,7 +41,7 @@
     display: flex;
     flex-direction: column;
 
-    padding: 34px 38px 24px;
+    padding: 24px 32px 18px;
     overflow: hidden;
 
     color: #ffffff;
@@ -85,7 +86,7 @@
 auth-brand-message {
     position: relative;
     z-index: 1;
-    margin-top: 42px;
+    margin-top: 24px;
     flex-shrink: 0;
 }
 
@@ -126,7 +127,7 @@ auth-brand-message {
     width: 100%;
     max-width: 410px;
 
-    margin: 30px auto 0;
+    margin: 18px auto 0;
     padding: 16px;
 
     border: 1px solid rgba(255, 255, 255, 0.2);
@@ -344,10 +345,12 @@ auth-brand-message {
     align-items: center;
     justify-content: center;
 
-    padding: 40px 55px;
+    padding: 24px 42px;
     overflow-y: auto;
 
-    background: #ffffff;
+    background:
+        radial-gradient(circle at 100% 0, rgba(99, 91, 255, 0.035), transparent 14rem),
+        #ffffff;
     box-sizing: border-box;
 }
 

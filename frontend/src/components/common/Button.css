@@ -32,8 +32,9 @@
 }
 
 .bf-button-primary {
-    background: var(--color-primary);
+    background: linear-gradient(135deg, #6d65ff, #5148e5);
     color: white;
+    box-shadow: 0 5px 14px rgba(99, 91, 255, 0.16);
 }
 
 .bf-button-primary:hover:not(:disabled) {
