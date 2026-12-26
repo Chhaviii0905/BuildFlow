@@ -1,10 +1,10 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { addProjectMember } from "../../../services/projectMemberService";
 import type { FormEvent } from "react";
-import { Users, UserPlus, Mail, ShieldCheck, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
-
-import { addProjectMember,  getProjectMembers } from "../../../services/projectMemberService";
+import { Users, UserPlus, Mail, ShieldCheck, RefreshCw } from "lucide-react";
 import { ProjectRole, type ProjectMember } from "../../../types/projectMember";
+import { showError, showToast } from "../../../utils/swal";
 
 import "./ProjectTeamMembers.css";
 
@@ -43,19 +43,13 @@ function ProjectTeamMembers({ projectId, members, loading, onMembersChanged }: P
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<ProjectRole>(ProjectRole.Member);
 
-  const [error, setError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
-
   const handleAddMember = async (
     event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
 
-    setError("");
-    setSuccessMessage("");
-
     if (!email.trim()) {
-      setError("Please enter an email address.");
+      showError("Email required", "Please enter an email address.");
       return;
     }
 
@@ -75,11 +69,12 @@ function ProjectTeamMembers({ projectId, members, loading, onMembersChanged }: P
 
       setEmail("");
       setRole(ProjectRole.Member);
-      setSuccessMessage("Team member added successfully.");
+      showToast("Team member added successfully.");
 
       await onMembersChanged();
     } catch (err: unknown) {
-      setError(
+      showError(
+        "Unable to add team member",
         getErrorMessage(
           err,
           "Something went wrong while adding the member."
@@ -123,19 +118,6 @@ function ProjectTeamMembers({ projectId, members, loading, onMembersChanged }: P
         </span>
       </div>
 
-      {error && (
-        <div className="team-message team-error">
-          <AlertCircle size={17} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="team-message team-success">
-          <CheckCircle2 size={17} />
-          <span>{successMessage}</span>
-        </div>
-      )}
 
       <div className="add-member-card">
         <div className="add-member-heading">

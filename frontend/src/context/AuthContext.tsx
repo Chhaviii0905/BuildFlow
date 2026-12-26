@@ -1,7 +1,22 @@
-import { createContext, useContext, useState, useMemo, useCallback, type ReactNode } from "react";
+
+import {
+  createContext,
+  useContext,
+  useState,
+  useMemo,
+  useCallback,
+  useEffect,
+  type ReactNode
+} from "react";
+
 import type { LoginRequest } from "../types/auth";
 import { loginUser } from "../services/authService";
-import { saveAuth, getStoredAuth, clearAuth, type StoredAuth } from "../utils/authStorage";
+import {
+  saveAuth,
+  getStoredAuth,
+  clearAuth,
+  type StoredAuth
+} from "../utils/authStorage";
 
 interface AuthContextType {
   auth: StoredAuth | null;
@@ -17,9 +32,20 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const [auth, setAuth] = useState<StoredAuth | null>(() => {
-    return getStoredAuth();
-  });
+  const [auth, setAuth] = useState<StoredAuth | null>(() => getStoredAuth());
+
+  useEffect(() => {
+    const handleAuthChanged = (event: Event) => {
+      const customEvent = event as CustomEvent<StoredAuth | null>;
+      setAuth(customEvent.detail);
+    };
+
+    window.addEventListener("buildflow:auth-changed", handleAuthChanged);
+
+    return () => {
+      window.removeEventListener("buildflow:auth-changed", handleAuthChanged);
+    };
+  }, []);
 
   const login = useCallback(async (credentials: LoginRequest) => {
     const response = await loginUser(credentials);
@@ -28,14 +54,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
       throw new Error(response.message || "Login failed.");
     }
 
-    const savedAuth = saveAuth(response.data);
-
-    setAuth(savedAuth);
+    saveAuth(response.data);
   }, []);
 
   const logout = useCallback(() => {
     clearAuth();
-    setAuth(null);
   }, []);
 
   const contextValue = useMemo(

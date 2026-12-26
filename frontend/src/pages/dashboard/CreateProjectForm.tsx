@@ -8,6 +8,7 @@ import {
 
 import { createProject } from "../../services/projectService";
 import type { Project } from "../../types/project";
+import { showError, showToast } from "../../utils/swal";
 
 interface CreateProjectFormProps {
     onSuccess: (project: Project) => void;
@@ -34,18 +35,26 @@ function CreateProjectForm({ onSuccess, onCancel }: CreateProjectFormProps) {
             }
 
             onSuccess(response.data);
-        } catch (error: any) {
+            showToast("Project created successfully.");
+        } catch (error: unknown) {
+            const apiError = error as {
+                response?: { data?: { message?: string } };
+                message?: string;
+            };
             const message =
-                error.response?.data?.message ||
-                error.message ||
+                apiError.response?.data?.message ||
+                apiError.message ||
                 "Something went wrong while creating the project.";
 
-            alert(message);
+            showError("Unable to create project", message);
         }
     };
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)}>
+        <form
+            className="create-project-form"
+            onSubmit={handleSubmit(onSubmit)}
+        >
             <div className="form-group">
                 <label htmlFor="projectName">Project Name</label>
 
@@ -53,6 +62,7 @@ function CreateProjectForm({ onSuccess, onCancel }: CreateProjectFormProps) {
                     id="projectName"
                     type="text"
                     placeholder="e.g. BuildFlow"
+                    autoFocus
                     {...register("name")}
                 />
 

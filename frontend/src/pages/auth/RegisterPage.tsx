@@ -1,6 +1,5 @@
 
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import axios from "axios";
@@ -16,12 +15,12 @@ import {
 
 import { registerUser } from "../../services/authService";
 import type { ApiResponse } from "../../types/api";
+import { showError } from "../../utils/swal";
 
 import "./AuthPage.css";
 
 function RegisterPage() {
-    const [successMessage, setSuccessMessage] = useState("");
-    const [errorMessage, setErrorMessage] = useState("");
+    const navigate = useNavigate();
 
     const {
         register,
@@ -32,25 +31,28 @@ function RegisterPage() {
     });
 
     const onSubmit = async (data: RegisterFormData) => {
-        setSuccessMessage("");
-        setErrorMessage("");
-
         try {
             const response = await registerUser(data);
 
             if (response.success) {
-                setSuccessMessage(response.message);
+                navigate("/login", {
+                    state: {
+                        successMessage: "Account created successfully. Please sign in."
+                    }
+                });
             } else {
-                setErrorMessage(response.message);
+                showError("Unable to create account", response.message);
             }
         } catch (error: unknown) {
             if (axios.isAxiosError<ApiResponse<unknown>>(error)) {
-                setErrorMessage(
+                showError(
+                    "Unable to create account",
                     error.response?.data?.message ??
                     "Unable to connect to the server. Please try again."
                 );
             } else {
-                setErrorMessage(
+                showError(
+                    "Unable to create account",
                     "Something went wrong. Please try again."
                 );
             }
@@ -70,18 +72,6 @@ function RegisterPage() {
                     Set up your workspace and start collaborating with your team.
                 </p>
             </div>
-
-            {successMessage && (
-                <div className="success-message" role="status">
-                    {successMessage}
-                </div>
-            )}
-
-            {errorMessage && (
-                <div className="error-message" role="alert">
-                    {errorMessage}
-                </div>
-            )}
 
             <form onSubmit={handleSubmit(onSubmit)}>
                 <FormInput

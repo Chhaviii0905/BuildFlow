@@ -2,7 +2,7 @@
 import api from "./api";
 import { API_ROUTES } from "../config/apiRoutes";
 
-import type { CreateTaskRequest, UpdateTaskRequest, UpdateTaskStatusRequest, TaskResponse } from "../types/task";
+import type { CreateTaskRequest, UpdateTaskRequest, UpdateTaskStatusRequest, TaskResponse, TaskStatus, TaskPriority } from "../types/task";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -10,12 +10,21 @@ interface ApiResponse<T> {
   data: T;
 }
 
-export const getProjectTasks = async (projectId: string): Promise<TaskResponse[]> => {
-  const response = await api.get<ApiResponse<TaskResponse[]>>(
-    API_ROUTES.TASKS.GET_BY_PROJECT(projectId)
-  );
+export interface TaskFilters {
+    search?: string;
+    status?: TaskStatus;
+    priority?: TaskPriority;
+    assignedToUserId?: string;
+}
 
-  return response.data.data;
+export const getProjectTasks = async (projectId: string, filters?: TaskFilters): Promise<TaskResponse[]> => {
+    const response = await api.get<ApiResponse<TaskResponse[]>>(
+        API_ROUTES.TASKS.GET_BY_PROJECT(projectId),
+        {
+            params: filters
+        }
+    );
+    return response.data.data;
 };
 
 export const createTask = async (request: CreateTaskRequest): Promise<TaskResponse> => {
@@ -43,4 +52,8 @@ export const updateTaskStatus = async (taskId: string, request: UpdateTaskStatus
   );
 
   return response.data.data;
+};
+
+export const deleteTask = async (taskId: string): Promise<void> => {
+  await api.delete(API_ROUTES.TASKS.DELETE(taskId));
 };

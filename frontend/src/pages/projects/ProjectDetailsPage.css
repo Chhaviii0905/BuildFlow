@@ -1,13 +1,20 @@
 
 .project-details-container {
   min-height: calc(100vh - 76px);
-  background: var(--color-background, #f5f6fb);
+  background:
+    radial-gradient(circle at 90% 12%, rgba(99, 91, 255, 0.085), transparent 24rem),
+    radial-gradient(circle at 8% 78%, rgba(82, 183, 162, 0.055), transparent 22rem),
+    linear-gradient(145deg, #fbfbff 0%, #f7f9fd 58%, #f8fbff 100%);
+  background-attachment: fixed;
 }
 
 .project-details-content {
   width: min(1200px, calc(100% - 64px));
   margin: 0 auto;
-  padding: 30px 0 56px;
+  padding: 14px 0 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 /* Back navigation */
@@ -15,16 +22,15 @@
 .project-back-button {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 0;
-  margin-bottom: 22px;
-  border: none;
+  gap: 8px;
+  width: fit-content;
+  padding: 3px 0;
+  border: 0;
   background: transparent;
   color: var(--color-text-secondary, #777c90);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: color 0.2s ease;
 }
 
 .project-back-button:hover {
@@ -34,40 +40,47 @@
 /* Project overview */
 
 .project-overview {
-  background: #ffffff;
-  border: 1px solid var(--color-border, #e8e9f0);
-  border-radius: 16px;
-  padding: 30px 32px 0;
-  box-shadow: 0 4px 18px rgba(32, 34, 57, 0.035);
+  padding: 16px 20px 0;
   overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--color-border, #e8e9f0);
+  border-radius: 13px;
+  box-shadow: 0 5px 18px rgba(32, 34, 57, 0.045);
+  position: relative;
+}
+
+.project-overview::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, #635bff 0%, #8580f7 55%, #52b7a2 100%);
 }
 
 .project-overview-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 25px;
+  margin-bottom: 12px;
 }
 
 .project-icon {
-  width: 52px;
-  height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-  background: #eeedff;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #eeedff, #e3efff);
   color: var(--color-primary, #635bff);
 }
 
 .project-status-label {
-  padding: 7px 12px;
+  padding: 6px 10px;
   border-radius: 20px;
   background: #f1f0ff;
   color: var(--color-primary, #635bff);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.3px;
 }
 
 .project-overview-main {
@@ -78,13 +91,13 @@
   color: var(--color-text-secondary, #777c90);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 1.3px;
+  letter-spacing: 1px;
 }
 
 .project-overview-main h1 {
-  margin: 9px 0 10px;
+  margin: 4px 0;
   color: var(--color-text-primary, #202239);
-  font-size: clamp(25px, 3vw, 32px);
+  font-size: clamp(24px, 3vw, 30px);
   font-weight: 750;
   letter-spacing: -0.8px;
   overflow-wrap: anywhere;
@@ -93,8 +106,8 @@
 .project-overview-main p {
   margin: 0;
   color: var(--color-text-secondary, #777c90);
-  font-size: 14px;
-  line-height: 1.7;
+  font-size: 13px;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
@@ -103,17 +116,170 @@
 .project-metadata {
   display: flex;
   flex-wrap: wrap;
-  gap: 40px;
-  margin-top: 28px;
-  padding: 20px 0;
+  gap: 24px;
+  margin-top: 12px;
+  padding: 11px 0;
   border-top: 1px solid var(--color-border, #e8e9f0);
 }
 
 .project-metadata-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: 180px;
+  gap: 10px;
+  min-width: 170px;
+}
+
+.metadata-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: #f5f6fb;
+  color: #777c90;
+}
+
+.project-metadata-item div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.project-metadata-item span {
+  color: var(--color-text-secondary, #777c90);
+  font-size: 10px;
+}
+
+.project-metadata-item strong {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--color-text-primary, #202239);
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Workspace spacing */
+
+.project-workspace-section {
+  margin-top: 0;
+}
+
+/* Loading and error states */
+
+.project-page-state {
+  min-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  text-align: center;
+}
+
+.project-loading-icon,
+.project-error-icon {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 15px;
+  border-radius: 14px;
+  background: #eeedff;
+  color: var(--color-primary, #635bff);
+}
+
+.project-error-icon {
+  background: #fff0f0;
+  color: #dc4c4c;
+}
+
+.project-page-state h2 {
+  margin: 0;
+  color: var(--color-text-primary, #202239);
+  font-size: 19px;
+}
+
+.project-page-state p {
+  max-width: 420px;
+  margin: 8px 0 0;
+  color: var(--color-text-secondary, #777c90);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.project-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.project-button {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.project-button-primary {
+  background: var(--color-primary, #635bff);
+  color: #fff;
+}
+
+.project-button-primary:hover {
+  background: var(--color-primary-hover, #5148e5);
+}
+
+.project-button-secondary {
+  background: #fff;
+  border-color: var(--color-border, #e8e9f0);
+  color: var(--color-text-primary, #202239);
+}
+
+.project-button-secondary:hover {
+  background: #f8f8fc;
+}
+
+@media (max-width: 700px) {
+  .project-details-content {
+    width: calc(100% - 32px);
+    padding-top: 18px;
+  }
+
+  .project-overview {
+    padding: 19px 18px 0;
+  }
+
+  .project-metadata {
+    gap: 16px;
+  }
+
+  .project-metadata-item {
+    min-width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .project-overview-main h1 {
+    font-size: 23px;
+  }
+
+  .project-state-actions {
+    flex-direction: column;
+    width: 100%;
+    max-width: 240px;
+  }
 }
 
 .metadata-icon {

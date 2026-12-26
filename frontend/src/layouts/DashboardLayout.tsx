@@ -1,22 +1,30 @@
 
 import { Outlet, useNavigate } from "react-router-dom";
-import { Layers3, LogOut, LayoutDashboard } from "lucide-react";
-
+import { LogOut, LayoutDashboard } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { confirmAction } from "../utils/swal";
 import NotificationBell from "../components/common/NotificationBell";
-
 import "./DashboardLayout.css";
 
 function DashboardLayout() {
     const { auth, logout } = useAuth();
     const navigate = useNavigate();
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
+        const result = await confirmAction(
+            "Logout?",
+            "Are you sure you want to log out?",
+            "Yes, logout"
+        );
+
+        if (!result.isConfirmed) return;
+
         logout();
         navigate("/login", { replace: true });
     };
 
     const fullName = auth?.user.fullName ?? "User";
+
     const initials = fullName
         .split(" ")
         .filter(Boolean)
@@ -28,9 +36,15 @@ function DashboardLayout() {
         <div className="dashboard-container">
             <header className="dashboard-header">
                 <div className="dashboard-header-inner">
+
+                    {/* Brand */}
                     <div className="dashboard-brand">
                         <div className="dashboard-brand-icon">
-                            <Layers3 size={22} />
+                            <img
+                                src="/favicon.svg"
+                                alt=""
+                                aria-hidden="true"
+                            />
                         </div>
 
                         <div className="dashboard-brand-text">
@@ -39,19 +53,26 @@ function DashboardLayout() {
                         </div>
                     </div>
 
-                    <nav className="dashboard-nav">
+                    {/* Main navigation */}
+                    <nav
+                        className="dashboard-nav"
+                        aria-label="Main navigation"
+                    >
                         <button
                             type="button"
                             className="dashboard-nav-link active"
                             onClick={() => navigate("/dashboard")}
                         >
-                            <LayoutDashboard size={16} />
+                            <LayoutDashboard size={17} />
                             <span>Workspace</span>
                         </button>
                     </nav>
 
+                    {/* User actions */}
                     <div className="dashboard-user-section">
-                        <NotificationBell />
+                        <div className="dashboard-notification-wrapper">
+                            <NotificationBell />
+                        </div>
 
                         <div className="dashboard-user-divider" />
 
@@ -76,10 +97,13 @@ function DashboardLayout() {
                             <LogOut size={17} />
                         </button>
                     </div>
+
                 </div>
             </header>
 
-            <Outlet />
+            <main className="dashboard-main">
+                <Outlet />
+            </main>
         </div>
     );
 }

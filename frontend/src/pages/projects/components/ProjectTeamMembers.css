@@ -1,22 +1,17 @@
-
-/* Main team section */
-
 .project-team-section {
-  padding: 26px;
+  padding: 16px;
   background: #ffffff;
   border: 1px solid var(--color-border, #e8e9f0);
   border-radius: 15px;
-  box-shadow: 0 3px 14px rgba(32, 34, 57, 0.025);
+  box-shadow: 0 5px 18px rgba(32, 34, 57, 0.045);
 }
-
-/* Header */
 
 .team-section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .team-heading {
@@ -33,7 +28,7 @@
   justify-content: center;
   flex-shrink: 0;
   border-radius: 11px;
-  background: #eeedff;
+  background: linear-gradient(145deg, #eeedff, #e7f2ff);
   color: var(--color-primary, #635bff);
 }
 
@@ -52,16 +47,16 @@
 }
 
 .team-count {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 20px;
-  background: #f1f0ff;
-  color: var(--color-primary, #635bff);
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 12px;
+    border-radius: 20px;
+    background: #f1f0ff;
+    color: var(--color-primary, #635bff);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 .team-count span {
@@ -72,10 +67,10 @@
 /* Add member panel */
 
 .add-member-card {
-  padding: 20px;
-  margin-bottom: 25px;
-  background: #fafaff;
-  border: 1px solid #ecebfa;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: linear-gradient(135deg, #fafaff, #f7fbff);
+  border: 1px solid #e8eafa;
   border-radius: 12px;
 }
 
@@ -83,7 +78,7 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  margin-bottom: 19px;
+  margin-bottom: 10px;
 }
 
 .add-member-icon {
@@ -116,7 +111,7 @@
   display: grid;
   grid-template-columns: minmax(180px, 2fr) minmax(130px, 1fr) auto;
   align-items: end;
-  gap: 13px;
+  gap: 10px;
 }
 
 .member-input-group {
@@ -183,7 +178,7 @@
 /* Add button */
 
 .add-member-button {
-  min-height: 42px;
+  min-height: 38px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -270,8 +265,12 @@
   align-items: center;
   gap: 13px;
   min-width: 0;
-  padding: 13px 4px;
+  padding: 8px 4px;
   border-bottom: 1px solid #f0f0f5;
+  margin: 0 -4px;
+  padding-right: 8px;
+  padding-left: 8px;
+  border-radius: 9px;
   transition: background 0.2s ease;
 }
 
@@ -279,9 +278,13 @@
   border-bottom: none;
 }
 
+.team-member-card:hover {
+  background: #fafaff;
+}
+
 .member-avatar {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -413,7 +416,7 @@
 
 @media (max-width: 600px) {
   .project-team-section {
-    padding: 19px;
+    padding: 16px;
   }
 
   .team-section-header {
@@ -429,7 +432,7 @@
   }
 
   .add-member-card {
-    padding: 16px;
+    padding: 13px;
   }
 
   .add-member-fields {
