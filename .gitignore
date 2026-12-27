@@ -1,4 +1,4 @@
-@"
+@'
 # Node.js
 node_modules/
 dist/
@@ -24,4 +24,4 @@ obj/
 # Operating system
 .DS_Store
 Thumbs.db
-"@ | Set-Content .gitignore
+'@ | Set-Content -Path .gitignore
