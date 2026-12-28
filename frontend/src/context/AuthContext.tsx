@@ -3,6 +3,7 @@ import type { LoginRequest } from "../types/auth";
 import { loginUser, logoutUser } from "../services/authService";
 import { saveAuth, getStoredAuth, clearAuth, type StoredAuth } from "../utils/authStorage";
 import { AuthContext } from "./AuthContextState";
+import { showError } from "../utils/swal";
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -36,10 +37,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const logout = useCallback(async () => {
     try {
-      const response = await logoutUser();
-      if (!response.success || !response.data) {
-        throw new Error(response.message || "Login failed.");
-      }
+      await logoutUser();
+    } catch (error: any) {
+      showError("Server logout failed", error);
     } finally {
       clearAuth();
     }
