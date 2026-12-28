@@ -77,8 +77,26 @@ function ProjectDetailsPage() {
   }, [projectId, retryCount]);
 
   useEffect(() => {
-    fetchMembers();
-  }, [fetchMembers]);
+    const loadMembers = async () => {
+      if (!projectId) return;
+
+      try {
+        setMembersLoading(true);
+        const response = await getProjectMembers(projectId);
+        if (!response.success || !response.data) {
+          throw new Error(response.message || "Unable to load project members.");
+        }
+        setMembers(response.data);
+      } catch (err) {
+        console.error("Unable to load project members:", err);
+        showError("Unable to load team members", "Please try again.");
+      } finally {
+        setMembersLoading(false);
+      }
+    };
+
+    void loadMembers();
+  }, [projectId]);
 
   if (loading) {
     return (

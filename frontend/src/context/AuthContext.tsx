@@ -1,7 +1,5 @@
 
 import {
-  createContext,
-  useContext,
   useState,
   useMemo,
   useCallback,
@@ -17,15 +15,7 @@ import {
   clearAuth,
   type StoredAuth
 } from "../utils/authStorage";
-
-interface AuthContextType {
-  auth: StoredAuth | null;
-  isAuthenticated: boolean;
-  login: (credentials: LoginRequest) => Promise<void>;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+import { AuthContext } from "./AuthContextState";
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -78,12 +68,3 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 }
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider.");
-  }
-
-  return context;
-}

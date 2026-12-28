@@ -11,7 +11,7 @@ import {
 } from "../../services/notificationService";
 
 import { createNotificationHubConnection } from "../../services/notificationHubService";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/useAuth";
 
 import type { Notification } from "../../types/notification";
 import { formatDate } from "../../utils/dateUtils";
@@ -61,9 +61,11 @@ function NotificationBell() {
     // Initialize notification fetching and SignalR connection
     useEffect(() => {
         if (!isAuthenticated || !auth?.accessToken) {
-            setNotifications([]);
-            setUnreadCount(0);
-            setLoading(false);
+            queueMicrotask(() => {
+                setNotifications([]);
+                setUnreadCount(0);
+                setLoading(false);
+            });
             return;
         }
 

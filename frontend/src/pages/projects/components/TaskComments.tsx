@@ -28,20 +28,20 @@ function TaskComments({ taskId, currentUserId }: TaskCommentsProps) {
     const [editContent, setEditContent] = useState("");
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const fetchComments = async () => {
-        try {
-            setLoading(true);
-            const response = await getTaskComments(taskId);
-            setComments(response);
-        } catch (err) {
-            showError("Unable to load comments", getErrorMessage(err));
-        } finally {
-            setLoading(false);
-        }
-    };
 
     useEffect(() => {
-        fetchComments();
+        const loadComments = async () => {
+            try {
+                const response = await getTaskComments(taskId);
+                setComments(response);
+            } catch (err) {
+                showError("Unable to load comments", getErrorMessage(err));
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        void loadComments();
     }, [taskId]);
 
     const handleAddComment = async () => {
