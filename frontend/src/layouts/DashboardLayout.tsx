@@ -19,7 +19,7 @@ function DashboardLayout() {
 
         if (!result.isConfirmed) return;
 
-        logout();
+        await logout();
         navigate("/login", { replace: true });
     };
 
