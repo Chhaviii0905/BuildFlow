@@ -1,7 +1,7 @@
 
 import { Outlet, useNavigate } from "react-router-dom";
 import { LogOut, LayoutDashboard } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { confirmAction } from "../utils/swal";
 import NotificationBell from "../components/common/NotificationBell";
 import "./DashboardLayout.css";

@@ -3,12 +3,12 @@ import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import AuthLayout from "../../layouts/AuthLayout";
 import FormInput from "../../components/forms/FormInput";
 import Button from "../../components/common/Button";
 import { loginSchema, type LoginFormData } from "./loginSchema";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/useAuth";
 import type { ApiResponse } from "../../types/api";
 import { useLocation } from "react-router-dom";
 import { showError, showToast } from "../../utils/swal";
@@ -34,7 +34,6 @@ function LoginPage() {
     const onSubmit = async (data: LoginFormData) => {
         try {
             await login(data);
-
             navigate("/dashboard", { replace: true });
         } catch (error: unknown) {
             if (axios.isAxiosError<ApiResponse<unknown>>(error)) {

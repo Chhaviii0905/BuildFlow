@@ -32,7 +32,7 @@ import TaskComments from "./TaskComments";
 import ProjectTaskModal from "./ProjectTaskModal";
 
 import { formatDate } from "../../../utils/dateUtils";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../context/useAuth";
 import { confirmAction, showError, showToast } from "../../../utils/swal";
 
 import "./ProjectTasks.css";
@@ -145,7 +145,7 @@ function ProjectTasks({ projectId, ownerId, members }: ProjectTasksProps) {
         return () => {
             cancelled = true;
         };
-    }, [projectId, retryCount]);
+    }, [projectId, retryCount, hasActiveFilters]);
 
     // Fetch filtered tasks from the backend.
     useEffect(() => {
@@ -153,7 +153,6 @@ function ProjectTasks({ projectId, ownerId, members }: ProjectTasksProps) {
 
         const fetchFilteredTasks = async () => {
             if (!hasActiveFilters) {
-                setTasks(allTasks);
                 return;
             }
 

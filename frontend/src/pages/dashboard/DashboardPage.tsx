@@ -93,8 +93,14 @@ const DashboardPage = () => {
   };
 
   useEffect(() => {
-    loadProjects();
-    loadDashboard();
+    const loadInitialData = async () => {
+      await Promise.all([
+        loadProjects(),
+        loadDashboard()
+      ]);
+    };
+
+    void loadInitialData();
   }, []);
 
   useEffect(() => {
