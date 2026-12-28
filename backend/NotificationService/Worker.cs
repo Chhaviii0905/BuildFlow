@@ -1,3 +1,4 @@
+
 using BuildFlow.Contracts.Events;
 using Microsoft.AspNetCore.SignalR;
 using NotificationService.Data;
@@ -17,6 +18,11 @@ public class Worker : BackgroundService
     private readonly IConnectionFactory _connectionFactory;
     private readonly IServiceScopeFactory _scopeFactory;
 
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     public Worker(
         ILogger<Worker> logger,
         IHubContext<NotificationHub> hubContext,
@@ -32,246 +38,305 @@ public class Worker : BackgroundService
     protected override async Task ExecuteAsync(
         CancellationToken stoppingToken)
     {
-        try
-        {
-            // 1. Connect to RabbitMQ
-            await using var connection =
-                await _connectionFactory.CreateConnectionAsync(stoppingToken);
+        var retryDelay = TimeSpan.FromSeconds(2);
+        var maxRetryDelay = TimeSpan.FromSeconds(30);
 
-            await using var channel =
-                await connection.CreateChannelAsync(
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                _logger.LogInformation(
+                    "Attempting to connect to RabbitMQ.");
+
+                await using var connection =
+                    await _connectionFactory.CreateConnectionAsync(
+                        stoppingToken);
+
+                await using var channel =
+                    await connection.CreateChannelAsync(
+                        cancellationToken: stoppingToken);
+
+                const string exchangeName = "buildflow.events";
+                const string queueName = "notification.events";
+                const string routingKey = "task.*";
+
+                await channel.ExchangeDeclareAsync(
+                    exchange: exchangeName,
+                    type: ExchangeType.Topic,
+                    durable: true,
+                    autoDelete: false,
                     cancellationToken: stoppingToken);
 
-            const string exchangeName = "buildflow.events";
-            const string queueName = "notification.events";
-            const string routingKey = "task.*";
+                await channel.QueueDeclareAsync(
+                    queue: queueName,
+                    durable: true,
+                    exclusive: false,
+                    autoDelete: false,
+                    cancellationToken: stoppingToken);
 
-            // 2. Declare Exchange
-            await channel.ExchangeDeclareAsync(
-                exchange: exchangeName,
-                type: ExchangeType.Topic,
-                durable: true,
-                autoDelete: false,
-                cancellationToken: stoppingToken);
+                await channel.QueueBindAsync(
+                    queue: queueName,
+                    exchange: exchangeName,
+                    routingKey: routingKey,
+                    cancellationToken: stoppingToken);
 
-            // 3. Declare Queue
-            await channel.QueueDeclareAsync(
-                queue: queueName,
-                durable: true,
-                exclusive: false,
-                autoDelete: false,
-                cancellationToken: stoppingToken);
+                // Limit unacknowledged messages.
+                await channel.BasicQosAsync(
+                    prefetchSize: 0,
+                    prefetchCount: 10,
+                    global: false,
+                    cancellationToken: stoppingToken);
 
-            // 4. Bind Queue to Exchange
-            await channel.QueueBindAsync(
-                queue: queueName,
-                exchange: exchangeName,
-                routingKey: routingKey,
-                cancellationToken: stoppingToken);
+                var rabbitConsumer =
+                    new AsyncEventingBasicConsumer(channel);
 
-            // 5. Create ONE asynchronous consumer
-            var rabbitConsumer = new AsyncEventingBasicConsumer(channel);
-
-            rabbitConsumer.ReceivedAsync += async (_, eventArgs) =>
-            {
-                try
+                rabbitConsumer.ReceivedAsync += async (_, eventArgs) =>
                 {
-                    var message = Encoding.UTF8.GetString(
-                        eventArgs.Body.Span);
-
-                    Notification? notification = null;
-
-                    var jsonOptions = new JsonSerializerOptions
+                    try
                     {
-                        PropertyNameCaseInsensitive = true
-                    };
-
-                    // 6. Handle TaskAssigned event
-                    if (eventArgs.RoutingKey == "task.assigned")
-                    {
-                        var assignedEvent =
-                            JsonSerializer.Deserialize<TaskAssignedEvent>(
-                                message,
-                                jsonOptions);
-
-                        if (assignedEvent == null)
-                        {
-                            throw new InvalidOperationException(
-                                "Could not deserialize TaskAssignedEvent.");
-                        }
-
-                        _logger.LogInformation(
-                            "Received TaskAssigned event. TaskId: {TaskId}",
-                            assignedEvent.TaskId);
-
-                        if (assignedEvent.TaskId == Guid.Empty)
-                        {
-                            throw new InvalidOperationException(
-                                "TaskAssigned event contains an empty TaskId.");
-                        }
-
-                        notification = new Notification
-                        {
-                            Id = Guid.NewGuid(),
-                            TaskId = assignedEvent.TaskId,
-                            UserId = assignedEvent.AssignedToUserId,
-                            Title = "New task assigned",
-                            Message = $"You have been assigned a task: {assignedEvent.TaskTitle}",
-                            Type = "TaskAssigned",
-                            IsRead = false,
-                            CreatedAtUtc = DateTime.UtcNow
-                        };
+                        await ProcessMessageAsync(
+                            eventArgs,
+                            channel,
+                            stoppingToken);
                     }
-
-                    // 7. Handle TaskStatusChanged event
-                    else if (eventArgs.RoutingKey == "task.status_changed")
+                    catch (OperationCanceledException)
+                        when (stoppingToken.IsCancellationRequested)
                     {
-                        var statusChangedEvent =
-                            JsonSerializer.Deserialize<TaskStatusChangedEvent>(
-                                message,
-                                jsonOptions);
-
-                        if (statusChangedEvent == null)
-                        {
-                            throw new InvalidOperationException(
-                                "Could not deserialize TaskStatusChangedEvent.");
-                        }
-
-                        _logger.LogInformation(
-                            "Received TaskStatusChanged event. TaskId: {TaskId}",
-                            statusChangedEvent.TaskId);
-
-                        if (statusChangedEvent.TaskId == Guid.Empty)
-                        {
-                            throw new InvalidOperationException(
-                                "TaskStatusChanged event contains an empty TaskId.");
-                        }
-
-                        // Notify only when the task has an assignee
-                        if (statusChangedEvent.AssignedToUserId.HasValue)
-                        {
-                            notification = new Notification
-                            {
-                                Id = Guid.NewGuid(),
-                                TaskId = statusChangedEvent.TaskId,
-                                UserId = statusChangedEvent.AssignedToUserId.Value,
-                                Title = "Task status updated",
-                                Message = $"The status of task '{statusChangedEvent.TaskTitle}' changed from {statusChangedEvent.PreviousStatus} to {statusChangedEvent.NewStatus}.",
-                                Type = "TaskStatusChanged",
-                                IsRead = false,
-                                CreatedAtUtc = DateTime.UtcNow
-                            };
-                        }
+                        // Application is shutting down.
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        _logger.LogWarning(
-                            "Unknown routing key received: {RoutingKey}",
-                            eventArgs.RoutingKey);
-                    }
+                        _logger.LogError(
+                            ex,
+                            "Error processing RabbitMQ message.");
 
-                    // 8. Save notification to Notification Database
-                    if (notification != null)
-                    {
-                        using var scope = _scopeFactory.CreateScope();
-
-                        var dbContext = scope.ServiceProvider
-                            .GetRequiredService<NotificationDbContext>();
-
-                        dbContext.Notifications.Add(notification);
-
-                        await dbContext.SaveChangesAsync(stoppingToken);
-
-                        _logger.LogInformation(
-                            "Notification saved. NotificationId: {NotificationId}, TaskId: {TaskId}, UserId: {UserId}, Type: {Type}",
-                            notification.Id,
-                            notification.TaskId,
-                            notification.UserId,
-                            notification.Type);
-
-                        // Push notification to the specific user through SignalR
+                        // Preserve the existing retry behavior for now.
                         try
                         {
-                            await _hubContext.Clients
-                                .Group(notification.UserId.ToString())
-                                .SendAsync("ReceiveNotification", new
-                                {
-                                    notification.Id,
-                                    notification.TaskId,
-                                    notification.Title,
-                                    notification.Message,
-                                    notification.Type,
-                                    notification.IsRead,
-                                    notification.CreatedAtUtc
-                                }, stoppingToken);
-
-                            _logger.LogInformation(
-                                "Real-time notification sent to UserId: {UserId}",
-                                notification.UserId);
+                            if (channel.IsOpen &&
+                                !stoppingToken.IsCancellationRequested)
+                            {
+                                await channel.BasicNackAsync(
+                                    deliveryTag: eventArgs.DeliveryTag,
+                                    multiple: false,
+                                    requeue: true,
+                                    cancellationToken: stoppingToken);
+                            }
                         }
-                        catch (Exception signalRException)
+                        catch (Exception nackException)
                         {
-                            _logger.LogError(
-                                signalRException,
-                                "Notification saved, but SignalR delivery failed for UserId: {UserId}",
-                                notification.UserId);
+                            _logger.LogWarning(
+                                nackException,
+                                "Unable to reject RabbitMQ message. The channel may have closed.");
                         }
                     }
-                    else
-                    {
-                        _logger.LogInformation(
-                            "No notification created for routing key {RoutingKey}.",
-                            eventArgs.RoutingKey);
-                    }
+                };
 
-                    // 9. Acknowledge after successful processing
-                    await channel.BasicAckAsync(
-                        deliveryTag: eventArgs.DeliveryTag,
-                        multiple: false,
-                        cancellationToken: stoppingToken);
-                }
-                catch (Exception ex)
+                await channel.BasicConsumeAsync(
+                    queue: queueName,
+                    autoAck: false,
+                    consumer: rabbitConsumer,
+                    cancellationToken: stoppingToken);
+
+                _logger.LogInformation(
+                    "Connected to RabbitMQ. Listening for messages.");
+
+                // Reset retry delay after a successful connection.
+                retryDelay = TimeSpan.FromSeconds(2);
+
+                // Monitor the connection and channel.
+                while (!stoppingToken.IsCancellationRequested &&
+                       connection.IsOpen &&
+                       channel.IsOpen)
                 {
-                    _logger.LogError(
-                        ex,
-                        "Error processing RabbitMQ message.");
-
-                    await channel.BasicNackAsync(
-                        deliveryTag: eventArgs.DeliveryTag,
-                        multiple: false,
-                        requeue: true,
-                        cancellationToken: stoppingToken);
+                    await Task.Delay(
+                        TimeSpan.FromSeconds(2),
+                        stoppingToken);
                 }
+
+                if (!stoppingToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning(
+                        "RabbitMQ connection or channel was closed. Reconnecting.");
+                }
+            }
+            catch (OperationCanceledException)
+                when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "RabbitMQ connection or consumer failed.");
+            }
+
+            if (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            _logger.LogWarning(
+                "Retrying RabbitMQ connection in {Delay} seconds.",
+                retryDelay.TotalSeconds);
+
+            try
+            {
+                await Task.Delay(retryDelay, stoppingToken);
+            }
+            catch (OperationCanceledException)
+                when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            retryDelay = TimeSpan.FromSeconds(
+                Math.Min(retryDelay.TotalSeconds * 2,
+                         maxRetryDelay.TotalSeconds));
+        }
+
+        _logger.LogInformation(
+            "NotificationService worker is stopping.");
+    }
+
+    private async Task ProcessMessageAsync(
+        BasicDeliverEventArgs eventArgs,
+        IChannel channel,
+        CancellationToken stoppingToken)
+    {
+        var message = Encoding.UTF8.GetString(
+            eventArgs.Body.Span);
+
+        Notification? notification = null;
+
+        if (eventArgs.RoutingKey == "task.assigned")
+        {
+            var assignedEvent =
+                JsonSerializer.Deserialize<TaskAssignedEvent>(
+                    message,
+                    JsonOptions);
+
+            if (assignedEvent == null ||
+                assignedEvent.TaskId == Guid.Empty)
+            {
+                throw new InvalidOperationException(
+                    "Invalid TaskAssigned event.");
+            }
+
+            _logger.LogInformation(
+                "Received TaskAssigned event. TaskId: {TaskId}",
+                assignedEvent.TaskId);
+
+            notification = new Notification
+            {
+                Id = Guid.NewGuid(),
+                TaskId = assignedEvent.TaskId,
+                UserId = assignedEvent.AssignedToUserId,
+                Title = "New task assigned",
+                Message = $"You have been assigned a task: {assignedEvent.TaskTitle}",
+                Type = "TaskAssigned",
+                IsRead = false,
+                CreatedAtUtc = DateTime.UtcNow
             };
+        }
+        else if (eventArgs.RoutingKey == "task.status_changed")
+        {
+            var statusChangedEvent =
+                JsonSerializer.Deserialize<TaskStatusChangedEvent>(
+                    message,
+                    JsonOptions);
 
-            // 10. Start consuming messages
-            await channel.BasicConsumeAsync(
-                queue: queueName,
-                autoAck: false,
-                consumer: rabbitConsumer,
-                cancellationToken: stoppingToken);
+            if (statusChangedEvent == null ||
+                statusChangedEvent.TaskId == Guid.Empty)
+            {
+                throw new InvalidOperationException(
+                    "Invalid TaskStatusChanged event.");
+            }
 
             _logger.LogInformation(
-                "NotificationService is now listening for messages.");
+                "Received TaskStatusChanged event. TaskId: {TaskId}",
+                statusChangedEvent.TaskId);
 
-            // Keep the worker alive
-            await Task.Delay(
-                Timeout.Infinite,
-                stoppingToken);
+            if (statusChangedEvent.AssignedToUserId.HasValue)
+            {
+                notification = new Notification
+                {
+                    Id = Guid.NewGuid(),
+                    TaskId = statusChangedEvent.TaskId,
+                    UserId = statusChangedEvent.AssignedToUserId.Value,
+                    Title = "Task status updated",
+                    Message = $"The status of task '{statusChangedEvent.TaskTitle}' changed from {statusChangedEvent.PreviousStatus} to {statusChangedEvent.NewStatus}.",
+                    Type = "TaskStatusChanged",
+                    IsRead = false,
+                    CreatedAtUtc = DateTime.UtcNow
+                };
+            }
         }
-        catch (OperationCanceledException)
-            when (stoppingToken.IsCancellationRequested)
+        else
+        {
+            _logger.LogWarning(
+                "Unknown routing key received: {RoutingKey}",
+                eventArgs.RoutingKey);
+        }
+
+        if (notification != null)
+        {
+            using var scope = _scopeFactory.CreateScope();
+
+            var dbContext = scope.ServiceProvider
+                .GetRequiredService<NotificationDbContext>();
+
+            dbContext.Notifications.Add(notification);
+
+            await dbContext.SaveChangesAsync(stoppingToken);
+
+            _logger.LogInformation(
+                "Notification saved. NotificationId: {NotificationId}, TaskId: {TaskId}, UserId: {UserId}",
+                notification.Id,
+                notification.TaskId,
+                notification.UserId);
+
+            try
+            {
+                await _hubContext.Clients
+                    .Group(notification.UserId.ToString())
+                    .SendAsync("ReceiveNotification", new
+                    {
+                        notification.Id,
+                        notification.TaskId,
+                        notification.Title,
+                        notification.Message,
+                        notification.Type,
+                        notification.IsRead,
+                        notification.CreatedAtUtc
+                    }, stoppingToken);
+
+                _logger.LogInformation(
+                    "Real-time notification sent to UserId: {UserId}",
+                    notification.UserId);
+            }
+            catch (Exception ex)
+            {
+                // Notification is already saved in the database.
+                // A later frontend refresh can retrieve it.
+                _logger.LogError(
+                    ex,
+                    "Notification saved, but SignalR delivery failed for UserId: {UserId}",
+                    notification.UserId);
+            }
+        }
+        else
         {
             _logger.LogInformation(
-                "NotificationService is stopping.");
+                "No notification created for routing key {RoutingKey}.",
+                eventArgs.RoutingKey);
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(
-                ex,
-                "Error while connecting to RabbitMQ.");
 
-            throw;
-        }
+        // Acknowledge after successful processing.
+        await channel.BasicAckAsync(
+            deliveryTag: eventArgs.DeliveryTag,
+            multiple: false,
+            cancellationToken: stoppingToken);
     }
 }

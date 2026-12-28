@@ -102,6 +102,7 @@ function ProjectTasks({ projectId, ownerId, members }: ProjectTasksProps) {
     }), [debouncedSearch, statusFilter, priorityFilter, assigneeFilter]);
 
     const hasActiveFilters = Object.keys(filters).length > 0;
+    const visibleTasks = hasActiveFilters ? tasks : allTasks;
 
     // Debounce title search.
     useEffect(() => {
@@ -115,7 +116,6 @@ function ProjectTasks({ projectId, ownerId, members }: ProjectTasksProps) {
     // Load all tasks for summary counts.
     useEffect(() => {
         let cancelled = false;
-
         const fetchAllTasks = async () => {
             try {
                 setLoading(true);
@@ -124,10 +124,6 @@ function ProjectTasks({ projectId, ownerId, members }: ProjectTasksProps) {
 
                 if (!cancelled) {
                     setAllTasks(response);
-
-                    if (!hasActiveFilters) {
-                        setTasks(response);
-                    }
                 }
             } catch (err: unknown) {
                 if (!cancelled) {
@@ -145,7 +141,7 @@ function ProjectTasks({ projectId, ownerId, members }: ProjectTasksProps) {
         return () => {
             cancelled = true;
         };
-    }, [projectId, retryCount, hasActiveFilters]);
+    }, [projectId, retryCount]);
 
     // Fetch filtered tasks from the backend.
     useEffect(() => {
@@ -410,7 +406,7 @@ function ProjectTasks({ projectId, ownerId, members }: ProjectTasksProps) {
                                 <RefreshCw className="tasks-spinner" size={18} />
                                 <span>Applying filters...</span>
                             </div>
-                        ) : tasks.length === 0 ? (
+                        ) : visibleTasks.length === 0 ? (
                             <div className="tasks-empty-state">
                                 <div className="tasks-empty-icon">
                                     <ListTodo size={25} />
@@ -440,7 +436,7 @@ function ProjectTasks({ projectId, ownerId, members }: ProjectTasksProps) {
                             </div>
                         ) : (
                             <div className="tasks-list">
-                                {tasks.map(task => (
+                                {visibleTasks.map(task => (
                                     <article className="task-item" key={task.id}>
                                         <div className="task-item-main">
                                             <div className="task-item-title-row">

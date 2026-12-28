@@ -1,4 +1,5 @@
-﻿using BuildFlow.Contracts.Events;
+﻿using System.Text.Json;
+using BuildFlow.Contracts.Events;
 using Core.Application.DTOs.Tasks;
 using Core.Application.Interfaces;
 using Core.Domain.Entities;
@@ -11,50 +12,42 @@ public class TaskService : ITaskService
 {
     private readonly ITaskRepository _taskRepository;
     private readonly IProjectRepository _projectRepository;
-    private readonly IEventPublisher _eventPublisher;
 
-    public TaskService(ITaskRepository taskRepository, IProjectRepository projectRepository, IEventPublisher eventPublisher)
+    public TaskService(
+        ITaskRepository taskRepository,
+        IProjectRepository projectRepository)
     {
         _taskRepository = taskRepository;
         _projectRepository = projectRepository;
-        _eventPublisher = eventPublisher;
     }
 
-    public async Task<TaskResponse> CreateAsync(CreateTaskRequest request, Guid currentUserId)
+    public async Task<TaskResponse> CreateAsync(
+        CreateTaskRequest request,
+        Guid currentUserId)
     {
         // Validate IDs and priority.
         if (request.ProjectId == Guid.Empty || currentUserId == Guid.Empty)
-        {
             throw new ArgumentException("Invalid project or user ID.");
-        }
 
         if (!Enum.IsDefined(typeof(TaskPriority), request.Priority))
-        {
             throw new ArgumentException("Invalid task priority.");
-        }
 
         // Retrieve the project.
         var project = await _projectRepository.GetByIdAsync(request.ProjectId);
 
         if (project == null)
-        {
             throw new KeyNotFoundException("Project not found.");
-        }
 
-        // Check whether the current user is the project owner.
         var isCurrentUserOwner = project.OwnerId == currentUserId;
 
-        // Check whether the current user is a project member.
         var creatorMembership = await _projectRepository.GetProjectMemberAsync(
             request.ProjectId,
             currentUserId);
 
         // Allow the owner or a project member to create tasks.
         if (!isCurrentUserOwner && creatorMembership == null)
-        {
             throw new UnauthorizedAccessException(
                 "You are not a member of this project.");
-        }
 
         // Viewers have read-only access.
         if (!isCurrentUserOwner &&
@@ -76,10 +69,8 @@ public class TaskService : ITaskService
                     request.AssignedToUserId.Value);
 
             if (!isAssigneeOwner && assigneeMembership == null)
-            {
                 throw new ArgumentException(
                     "The assigned user is not a member of this project.");
-            }
         }
 
         var task = new TaskItem
@@ -97,52 +88,52 @@ public class TaskService : ITaskService
             UpdatedAtUtc = null
         };
 
-        var createdTask = await _taskRepository.CreateAsync(task);
+        OutboxMessage? outboxMessage = null;
 
-
-        if (createdTask.AssignedToUserId.HasValue &&
-            createdTask.AssignedToUser != null)
+        if (task.AssignedToUserId.HasValue)
         {
+            var assignee = await _taskRepository.GetUserByIdAsync(
+                task.AssignedToUserId.Value);
+
+            if (assignee == null)
+                throw new KeyNotFoundException("Assigned user not found.");
+
+            var eventId = Guid.NewGuid();
+
             var taskAssignedEvent = new TaskAssignedEvent
             {
-                TaskId = createdTask.Id,
-                ProjectId = createdTask.ProjectId,
-                TaskTitle = createdTask.Title,
-                AssignedToUserId = createdTask.AssignedToUserId.Value,
-                AssignedToEmail = createdTask.AssignedToUser.Email,
-                AssignedToName = createdTask.AssignedToUser.FullName,
+                EventId = eventId,
+                TaskId = task.Id,
+                ProjectId = task.ProjectId,
+                TaskTitle = task.Title,
+                AssignedToUserId = assignee.Id,
+                AssignedToEmail = assignee.Email,
+                AssignedToName = assignee.FullName,
                 AssignedByUserId = currentUserId,
                 AssignedAtUtc = DateTime.UtcNow
             };
 
-            await _eventPublisher.PublishAsync(taskAssignedEvent, "task.assigned");
+            outboxMessage = CreateOutboxMessage(
+                taskAssignedEvent,
+                eventId,
+                "task.assigned");
         }
 
+        // Save task and outbox event together.
+        var createdTask = await _taskRepository.CreateAsync(
+            task,
+            outboxMessage);
 
-        return new TaskResponse
-        {
-            Id = createdTask.Id,
-            ProjectId = createdTask.ProjectId,
-            Title = createdTask.Title,
-            Description = createdTask.Description,
-            CreatedByUserId = createdTask.CreatedByUserId,
-            AssignedToUserId = createdTask.AssignedToUserId,
-            AssignedToUserName =
-                createdTask.AssignedToUser?.FullName,
-            Status = createdTask.Status,
-            Priority = createdTask.Priority,
-            DueDateUtc = createdTask.DueDateUtc,
-            CreatedAtUtc = createdTask.CreatedAtUtc,
-            UpdatedAtUtc = createdTask.UpdatedAtUtc
-        };
+        return MapToResponse(createdTask);
     }
 
-    public async Task<IReadOnlyList<TaskResponse>> GetByProjectIdAsync(Guid projectId, Guid currentUserId, TaskFilterRequest filters)
+    public async Task<IReadOnlyList<TaskResponse>> GetByProjectIdAsync(
+        Guid projectId,
+        Guid currentUserId,
+        TaskFilterRequest filters)
     {
         if (projectId == Guid.Empty || currentUserId == Guid.Empty)
-        {
             throw new ArgumentException("Invalid project or user ID.");
-        }
 
         filters ??= new TaskFilterRequest();
 
@@ -160,19 +151,13 @@ public class TaskService : ITaskService
         }
 
         if (filters.AssignedToUserId == Guid.Empty)
-        {
             throw new ArgumentException("Invalid assignee ID.");
-        }
 
-        // Verify that the project exists.
         var project = await _projectRepository.GetByIdAsync(projectId);
 
         if (project == null)
-        {
             throw new KeyNotFoundException("Project not found.");
-        }
 
-        // Allow the project owner or an existing member to view tasks.
         var isProjectOwner = project.OwnerId == currentUserId;
 
         var membership = await _projectRepository.GetProjectMemberAsync(
@@ -180,58 +165,36 @@ public class TaskService : ITaskService
             currentUserId);
 
         if (!isProjectOwner && membership == null)
-        {
             throw new UnauthorizedAccessException(
                 "You are not a member of this project.");
-        }
 
         var tasks = await _taskRepository.GetByProjectIdAsync(
             projectId,
             filters);
 
-        return tasks.Select(task => new TaskResponse
-        {
-            Id = task.Id,
-            ProjectId = task.ProjectId,
-            Title = task.Title,
-            Description = task.Description,
-            CreatedByUserId = task.CreatedByUserId,
-            AssignedToUserId = task.AssignedToUserId,
-            AssignedToUserName = task.AssignedToUser?.FullName,
-            Status = task.Status,
-            Priority = task.Priority,
-            DueDateUtc = task.DueDateUtc,
-            CreatedAtUtc = task.CreatedAtUtc,
-            UpdatedAtUtc = task.UpdatedAtUtc
-        }).ToList();
+        return tasks.Select(MapToResponse).ToList();
     }
 
-    public async Task<TaskResponse> UpdateAsync(Guid taskId, UpdateTaskRequest request, Guid currentUserId)
+    public async Task<TaskResponse> UpdateAsync(
+        Guid taskId,
+        UpdateTaskRequest request,
+        Guid currentUserId)
     {
         if (taskId == Guid.Empty || currentUserId == Guid.Empty)
-        {
             throw new ArgumentException("Invalid task or user ID.");
-        }
 
         if (!Enum.IsDefined(typeof(TaskPriority), request.Priority))
-        {
             throw new ArgumentException("Invalid task priority.");
-        }
 
         var task = await _taskRepository.GetByIdAsync(taskId);
 
         if (task == null)
-        {
             throw new KeyNotFoundException("Task not found.");
-        }
 
-        // Retrieve the project.
         var project = await _projectRepository.GetByIdAsync(task.ProjectId);
 
         if (project == null)
-        {
             throw new KeyNotFoundException("Project not found.");
-        }
 
         var isCurrentUserOwner = project.OwnerId == currentUserId;
 
@@ -239,19 +202,14 @@ public class TaskService : ITaskService
             task.ProjectId,
             currentUserId);
 
-        // Allow the project owner or a project member to update tasks.
         if (!isCurrentUserOwner && membership == null)
-        {
             throw new UnauthorizedAccessException(
                 "You are not a member of this project.");
-        }
 
         // Viewers cannot edit tasks.
         if (!isCurrentUserOwner && membership?.Role == ProjectRole.Viewer)
-        {
             throw new UnauthorizedAccessException(
                 "You do not have permission to update tasks.");
-        }
 
         // Validate the new assignee.
         if (request.AssignedToUserId.HasValue)
@@ -265,13 +223,12 @@ public class TaskService : ITaskService
                     request.AssignedToUserId.Value);
 
             if (!isAssigneeOwner && assigneeMembership == null)
-            {
                 throw new ArgumentException(
                     "The assigned user is not a member of this project.");
-            }
         }
 
         var previousAssigneeId = task.AssignedToUserId;
+
         task.Title = request.Title.Trim();
         task.Description = request.Description.Trim();
         task.AssignedToUserId = request.AssignedToUserId;
@@ -279,99 +236,99 @@ public class TaskService : ITaskService
         task.DueDateUtc = request.DueDateUtc;
         task.UpdatedAtUtc = DateTime.UtcNow;
 
-        await _taskRepository.UpdateAsync(task);
+        OutboxMessage? outboxMessage = null;
 
-        // Retrieve the updated task with assignee details.
-        var updatedTask = await _taskRepository.GetByIdForResponseAsync(taskId);
-
-
-        if (updatedTask.AssignedToUserId.HasValue &&
-            updatedTask.AssignedToUserId != previousAssigneeId &&
-            updatedTask.AssignedToUser != null)
+        // Generate an event only when a new assignee is assigned.
+        if (task.AssignedToUserId.HasValue &&
+            task.AssignedToUserId != previousAssigneeId)
         {
+            var assignee = await _taskRepository.GetUserByIdAsync(
+                task.AssignedToUserId.Value);
+
+            if (assignee == null)
+                throw new KeyNotFoundException("Assigned user not found.");
+
+            var eventId = Guid.NewGuid();
+
             var taskAssignedEvent = new TaskAssignedEvent
             {
-                TaskId = updatedTask.Id,
-                ProjectId = updatedTask.ProjectId,
-                TaskTitle = updatedTask.Title,
-                AssignedToUserId = updatedTask.AssignedToUserId.Value,
-                AssignedToEmail = updatedTask.AssignedToUser.Email,
-                AssignedToName = updatedTask.AssignedToUser.FullName,
+                EventId = eventId,
+                TaskId = task.Id,
+                ProjectId = task.ProjectId,
+                TaskTitle = task.Title,
+                AssignedToUserId = assignee.Id,
+                AssignedToEmail = assignee.Email,
+                AssignedToName = assignee.FullName,
                 AssignedByUserId = currentUserId,
                 AssignedAtUtc = DateTime.UtcNow
             };
 
-            await _eventPublisher.PublishAsync(taskAssignedEvent, "task.assigned");
+            outboxMessage = CreateOutboxMessage(
+                taskAssignedEvent,
+                eventId,
+                "task.assigned");
         }
 
+        // Save task update and outbox event together.
+        await _taskRepository.UpdateAsync(task, outboxMessage);
 
-        return new TaskResponse
-        {
-            Id = updatedTask.Id,
-            ProjectId = updatedTask.ProjectId,
-            Title = updatedTask.Title,
-            Description = updatedTask.Description,
-            CreatedByUserId = updatedTask.CreatedByUserId,
-            AssignedToUserId = updatedTask.AssignedToUserId,
-            AssignedToUserName = updatedTask.AssignedToUser?.FullName,
-            Status = updatedTask.Status,
-            Priority = updatedTask.Priority,
-            DueDateUtc = updatedTask.DueDateUtc,
-            CreatedAtUtc = updatedTask.CreatedAtUtc,
-            UpdatedAtUtc = updatedTask.UpdatedAtUtc
-        };
+        var updatedTask =
+            await _taskRepository.GetByIdForResponseAsync(taskId);
+
+        return MapToResponse(updatedTask);
     }
 
-
-    public async Task<TaskResponse> UpdateStatusAsync(Guid taskId, UpdateTaskStatusRequest request, Guid currentUserId)
+    public async Task<TaskResponse> UpdateStatusAsync(
+        Guid taskId,
+        UpdateTaskStatusRequest request,
+        Guid currentUserId)
     {
         if (taskId == Guid.Empty || currentUserId == Guid.Empty)
-        {
             throw new ArgumentException("Invalid task or user ID.");
-        }
 
         if (!Enum.IsDefined(typeof(TaskStatus), request.Status))
-        {
             throw new ArgumentException("Invalid task status.");
-        }
 
         var task = await _taskRepository.GetByIdAsync(taskId);
 
         if (task == null)
-        {
             throw new KeyNotFoundException("Task not found.");
-        }
+
+        var project = await _projectRepository.GetByIdAsync(task.ProjectId);
+
+        if (project == null)
+            throw new KeyNotFoundException("Project not found.");
 
         // Verify that the user belongs to the task's project.
         var membership = await _projectRepository.GetProjectMemberAsync(
             task.ProjectId,
             currentUserId);
 
-        if (membership == null)
-        {
+        var isProjectOwner = project.OwnerId == currentUserId;
+
+        if (!isProjectOwner && membership == null)
             throw new UnauthorizedAccessException(
                 "You are not a member of this project.");
-        }
 
         // Viewers have read-only access.
-        if (membership.Role == ProjectRole.Viewer)
-        {
+        if (!isProjectOwner && membership?.Role == ProjectRole.Viewer)
             throw new UnauthorizedAccessException(
                 "You do not have permission to update task status.");
-        }
+
         var previousStatus = task.Status;
+
         task.Status = request.Status;
         task.UpdatedAtUtc = DateTime.UtcNow;
 
-        await _taskRepository.UpdateAsync(task);
-
-        var updatedTask =
-            await _taskRepository.GetByIdForResponseAsync(taskId);
+        OutboxMessage? outboxMessage = null;
 
         if (previousStatus != task.Status)
         {
+            var eventId = Guid.NewGuid();
+
             var statusChangedEvent = new TaskStatusChangedEvent
             {
+                EventId = eventId,
                 TaskId = task.Id,
                 ProjectId = task.ProjectId,
                 TaskTitle = task.Title,
@@ -382,26 +339,19 @@ public class TaskService : ITaskService
                 ChangedAtUtc = DateTime.UtcNow
             };
 
-            await _eventPublisher.PublishAsync(
+            outboxMessage = CreateOutboxMessage(
                 statusChangedEvent,
+                eventId,
                 "task.status_changed");
         }
 
-        return new TaskResponse
-        {
-            Id = updatedTask.Id,
-            ProjectId = updatedTask.ProjectId,
-            Title = updatedTask.Title,
-            Description = updatedTask.Description,
-            CreatedByUserId = updatedTask.CreatedByUserId,
-            AssignedToUserId = updatedTask.AssignedToUserId,
-            AssignedToUserName = updatedTask.AssignedToUser?.FullName,
-            Status = updatedTask.Status,
-            Priority = updatedTask.Priority,
-            DueDateUtc = updatedTask.DueDateUtc,
-            CreatedAtUtc = updatedTask.CreatedAtUtc,
-            UpdatedAtUtc = updatedTask.UpdatedAtUtc
-        };
+        // Save task update and outbox event together.
+        await _taskRepository.UpdateAsync(task, outboxMessage);
+
+        var updatedTask =
+            await _taskRepository.GetByIdForResponseAsync(taskId);
+
+        return MapToResponse(updatedTask);
     }
 
     public async Task DeleteAsync(Guid taskId, Guid currentUserId)
@@ -428,5 +378,41 @@ public class TaskService : ITaskService
         task.DeletedAtUtc = DateTime.UtcNow;
 
         await _taskRepository.UpdateAsync(task);
+    }
+
+    private static OutboxMessage CreateOutboxMessage<T>(
+        T eventMessage,
+        Guid eventId,
+        string routingKey)
+    {
+        var now = DateTime.UtcNow;
+
+        return new OutboxMessage
+        {
+            Id = eventId,
+            EventType = routingKey,
+            Content = JsonSerializer.Serialize(eventMessage),
+            OccurredAtUtc = now,
+            NextAttemptAtUtc = now
+        };
+    }
+
+    private static TaskResponse MapToResponse(TaskItem task)
+    {
+        return new TaskResponse
+        {
+            Id = task.Id,
+            ProjectId = task.ProjectId,
+            Title = task.Title,
+            Description = task.Description,
+            CreatedByUserId = task.CreatedByUserId,
+            AssignedToUserId = task.AssignedToUserId,
+            AssignedToUserName = task.AssignedToUser?.FullName,
+            Status = task.Status,
+            Priority = task.Priority,
+            DueDateUtc = task.DueDateUtc,
+            CreatedAtUtc = task.CreatedAtUtc,
+            UpdatedAtUtc = task.UpdatedAtUtc
+        };
     }
 }

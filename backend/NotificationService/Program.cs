@@ -19,17 +19,23 @@ builder.Services.AddSignalR();
 builder.Services.AddHostedService<Worker>();
 
 // RabbitMQ connection factory
-builder.Services.AddSingleton<IConnectionFactory>(_ =>
-{
-    var configuration = builder.Configuration;
+// RabbitMQ connection factory
+var rabbitMqUri = builder.Configuration["RabbitMQ:Uri"];
 
-    return new ConnectionFactory
+if (!Uri.TryCreate(rabbitMqUri, UriKind.Absolute, out var rabbitMqConnectionUri) ||
+    (rabbitMqConnectionUri.Scheme != "amqp" &&
+     rabbitMqConnectionUri.Scheme != "amqps"))
+{
+    throw new InvalidOperationException(
+        "A valid RabbitMQ connection URI must be configured.");
+}
+
+builder.Services.AddSingleton<IConnectionFactory>(_ =>
+    new ConnectionFactory
     {
-        HostName = configuration["RabbitMQ:HostName"]!,
-        UserName = configuration["RabbitMQ:UserName"]!,
-        Password = configuration["RabbitMQ:Password"]!
-    };
-});
+        Uri = rabbitMqConnectionUri,
+        AutomaticRecoveryEnabled = false
+    });
 
 // Notification database
 builder.Services.AddDbContext<NotificationDbContext>(options =>
@@ -96,12 +102,22 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // CORS
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
+
+if (allowedOrigins.Length == 0)
+{
+    throw new InvalidOperationException(
+        "At least one CORS allowed origin must be configured.");
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
         policy
-            .WithOrigins("http://localhost:5173")
+            .WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();

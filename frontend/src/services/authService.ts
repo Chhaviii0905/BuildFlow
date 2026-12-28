@@ -1,7 +1,7 @@
 import api from "./api";
 import { API_ROUTES } from "../config/apiRoutes";
 import type { ApiResponse } from "../types/api";
-import type { RegisterRequest, RegisterResponse, LoginRequest, LoginResponse } from "../types/auth";
+import type { RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, LogoutResponse } from "../types/auth";
 
 export const registerUser = async (
   request: RegisterRequest
@@ -22,5 +22,10 @@ export const loginUser = async (
     request
   );
 
+  return response.data;
+};
+
+export const logoutUser = async (): Promise<ApiResponse<LogoutResponse>> => {
+  const response = await api.post<ApiResponse<LogoutResponse>>(API_ROUTES.AUTH.LOGOUT);
   return response.data;
 };
