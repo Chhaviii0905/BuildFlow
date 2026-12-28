@@ -1,6 +1,7 @@
 
 using BuildFlow.Contracts.Events;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using NotificationService.Data;
 using NotificationService.Entities;
 using NotificationService.Hubs;
@@ -13,6 +14,19 @@ namespace NotificationService;
 
 public class Worker : BackgroundService
 {
+    private const string ExchangeName = "buildflow.events";
+    private const string QueueName = "notification.events";
+    private const string RoutingPattern = "task.*";
+
+    private const string RetryExchangeName = "buildflow.retry";
+    private const string RetryQueueName = "notification.events.retry";
+
+    private const string DeadLetterExchangeName = "buildflow.dead";
+    private const string DeadLetterQueueName = "notification.events.dead";
+
+    private const int MaxRetryCount = 5;
+    private const int RetryDelayMilliseconds = 30000;
+
     private readonly ILogger<Worker> _logger;
     private readonly IHubContext<NotificationHub> _hubContext;
     private readonly IConnectionFactory _connectionFactory;
@@ -56,31 +70,22 @@ public class Worker : BackgroundService
                     await connection.CreateChannelAsync(
                         cancellationToken: stoppingToken);
 
-                const string exchangeName = "buildflow.events";
-                const string queueName = "notification.events";
-                const string routingKey = "task.*";
+                // Separate channel for retry/dead-letter publishing.
+                await using var publisherChannel =
+                    await connection.CreateChannelAsync(
+                        new CreateChannelOptions(
+                            publisherConfirmationsEnabled: true,
+                            publisherConfirmationTrackingEnabled: true),
+                        stoppingToken);
 
-                await channel.ExchangeDeclareAsync(
-                    exchange: exchangeName,
-                    type: ExchangeType.Topic,
-                    durable: true,
-                    autoDelete: false,
-                    cancellationToken: stoppingToken);
+                await DeclareRabbitMqTopologyAsync(
+                    channel,
+                    stoppingToken);
 
-                await channel.QueueDeclareAsync(
-                    queue: queueName,
-                    durable: true,
-                    exclusive: false,
-                    autoDelete: false,
-                    cancellationToken: stoppingToken);
+                await DeclareRabbitMqTopologyAsync(
+                    publisherChannel,
+                    stoppingToken);
 
-                await channel.QueueBindAsync(
-                    queue: queueName,
-                    exchange: exchangeName,
-                    routingKey: routingKey,
-                    cancellationToken: stoppingToken);
-
-                // Limit unacknowledged messages.
                 await channel.BasicQosAsync(
                     prefetchSize: 0,
                     prefetchCount: 10,
@@ -96,23 +101,51 @@ public class Worker : BackgroundService
                     {
                         await ProcessMessageAsync(
                             eventArgs,
-                            channel,
                             stoppingToken);
+
+                        await channel.BasicAckAsync(
+                            deliveryTag: eventArgs.DeliveryTag,
+                            multiple: false,
+                            cancellationToken: stoppingToken);
                     }
                     catch (OperationCanceledException)
                         when (stoppingToken.IsCancellationRequested)
                     {
-                        // Application is shutting down.
+                        // Leave the message unacknowledged.
+                        // RabbitMQ will redeliver it when the channel closes.
                     }
                     catch (Exception ex)
                     {
                         _logger.LogError(
                             ex,
-                            "Error processing RabbitMQ message.");
+                            "Failed to process message. RoutingKey: {RoutingKey}",
+                            eventArgs.RoutingKey);
 
-                        // Preserve the existing retry behavior for now.
                         try
                         {
+                            await PublishRetryOrDeadLetterAsync(
+                                eventArgs,
+                                publisherChannel,
+                                stoppingToken);
+
+                            // Acknowledge original only after the
+                            // retry/dead-letter publish is confirmed.
+                            await channel.BasicAckAsync(
+                                deliveryTag: eventArgs.DeliveryTag,
+                                multiple: false,
+                                cancellationToken: stoppingToken);
+                        }
+                        catch (OperationCanceledException)
+                            when (stoppingToken.IsCancellationRequested)
+                        {
+                            // Application is shutting down.
+                        }
+                        catch (Exception publishException)
+                        {
+                            _logger.LogError(
+                                publishException,
+                                "Unable to publish retry/dead-letter message. Requeuing original.");
+
                             if (channel.IsOpen &&
                                 !stoppingToken.IsCancellationRequested)
                             {
@@ -123,31 +156,24 @@ public class Worker : BackgroundService
                                     cancellationToken: stoppingToken);
                             }
                         }
-                        catch (Exception nackException)
-                        {
-                            _logger.LogWarning(
-                                nackException,
-                                "Unable to reject RabbitMQ message. The channel may have closed.");
-                        }
                     }
                 };
 
                 await channel.BasicConsumeAsync(
-                    queue: queueName,
+                    queue: QueueName,
                     autoAck: false,
                     consumer: rabbitConsumer,
                     cancellationToken: stoppingToken);
 
                 _logger.LogInformation(
-                    "Connected to RabbitMQ. Listening for messages.");
+                    "Connected to RabbitMQ. Listening for notifications.");
 
-                // Reset retry delay after a successful connection.
                 retryDelay = TimeSpan.FromSeconds(2);
 
-                // Monitor the connection and channel.
                 while (!stoppingToken.IsCancellationRequested &&
                        connection.IsOpen &&
-                       channel.IsOpen)
+                       channel.IsOpen &&
+                       publisherChannel.IsOpen)
                 {
                     await Task.Delay(
                         TimeSpan.FromSeconds(2),
@@ -157,7 +183,7 @@ public class Worker : BackgroundService
                 if (!stoppingToken.IsCancellationRequested)
                 {
                     _logger.LogWarning(
-                        "RabbitMQ connection or channel was closed. Reconnecting.");
+                        "RabbitMQ connection or channel closed. Reconnecting.");
                 }
             }
             catch (OperationCanceledException)
@@ -192,23 +218,98 @@ public class Worker : BackgroundService
             }
 
             retryDelay = TimeSpan.FromSeconds(
-                Math.Min(retryDelay.TotalSeconds * 2,
-                         maxRetryDelay.TotalSeconds));
+                Math.Min(
+                    retryDelay.TotalSeconds * 2,
+                    maxRetryDelay.TotalSeconds));
         }
 
         _logger.LogInformation(
             "NotificationService worker is stopping.");
     }
 
+    private static async Task DeclareRabbitMqTopologyAsync(
+        IChannel channel,
+        CancellationToken cancellationToken)
+    {
+        await channel.ExchangeDeclareAsync(
+            exchange: ExchangeName,
+            type: ExchangeType.Topic,
+            durable: true,
+            autoDelete: false,
+            cancellationToken: cancellationToken);
+
+        await channel.QueueDeclareAsync(
+            queue: QueueName,
+            durable: true,
+            exclusive: false,
+            autoDelete: false,
+            cancellationToken: cancellationToken);
+
+        await channel.QueueBindAsync(
+            queue: QueueName,
+            exchange: ExchangeName,
+            routingKey: RoutingPattern,
+            cancellationToken: cancellationToken);
+
+        // Retry exchange and queue.
+        await channel.ExchangeDeclareAsync(
+            exchange: RetryExchangeName,
+            type: ExchangeType.Topic,
+            durable: true,
+            autoDelete: false,
+            cancellationToken: cancellationToken);
+
+        var retryQueueArguments = new Dictionary<string, object?>
+        {
+            ["x-message-ttl"] = RetryDelayMilliseconds,
+            ["x-dead-letter-exchange"] = ExchangeName
+        };
+
+        await channel.QueueDeclareAsync(
+            queue: RetryQueueName,
+            durable: true,
+            exclusive: false,
+            autoDelete: false,
+            arguments: retryQueueArguments,
+            cancellationToken: cancellationToken);
+
+        await channel.QueueBindAsync(
+            queue: RetryQueueName,
+            exchange: RetryExchangeName,
+            routingKey: RoutingPattern,
+            cancellationToken: cancellationToken);
+
+        // Dead-letter exchange and queue.
+        await channel.ExchangeDeclareAsync(
+            exchange: DeadLetterExchangeName,
+            type: ExchangeType.Fanout,
+            durable: true,
+            autoDelete: false,
+            cancellationToken: cancellationToken);
+
+        await channel.QueueDeclareAsync(
+            queue: DeadLetterQueueName,
+            durable: true,
+            exclusive: false,
+            autoDelete: false,
+            cancellationToken: cancellationToken);
+
+        await channel.QueueBindAsync(
+            queue: DeadLetterQueueName,
+            exchange: DeadLetterExchangeName,
+            routingKey: string.Empty,
+            cancellationToken: cancellationToken);
+    }
+
     private async Task ProcessMessageAsync(
         BasicDeliverEventArgs eventArgs,
-        IChannel channel,
         CancellationToken stoppingToken)
     {
         var message = Encoding.UTF8.GetString(
             eventArgs.Body.Span);
 
         Notification? notification = null;
+        Guid eventId;
 
         if (eventArgs.RoutingKey == "task.assigned")
         {
@@ -218,19 +319,20 @@ public class Worker : BackgroundService
                     JsonOptions);
 
             if (assignedEvent == null ||
-                assignedEvent.TaskId == Guid.Empty)
+                assignedEvent.TaskId == Guid.Empty ||
+                assignedEvent.EventId == Guid.Empty ||
+                assignedEvent.AssignedToUserId == Guid.Empty)
             {
                 throw new InvalidOperationException(
                     "Invalid TaskAssigned event.");
             }
 
-            _logger.LogInformation(
-                "Received TaskAssigned event. TaskId: {TaskId}",
-                assignedEvent.TaskId);
+            eventId = assignedEvent.EventId;
 
             notification = new Notification
             {
                 Id = Guid.NewGuid(),
+                EventId = eventId,
                 TaskId = assignedEvent.TaskId,
                 UserId = assignedEvent.AssignedToUserId,
                 Title = "New task assigned",
@@ -248,21 +350,21 @@ public class Worker : BackgroundService
                     JsonOptions);
 
             if (statusChangedEvent == null ||
-                statusChangedEvent.TaskId == Guid.Empty)
+                statusChangedEvent.TaskId == Guid.Empty ||
+                statusChangedEvent.EventId == Guid.Empty)
             {
                 throw new InvalidOperationException(
                     "Invalid TaskStatusChanged event.");
             }
 
-            _logger.LogInformation(
-                "Received TaskStatusChanged event. TaskId: {TaskId}",
-                statusChangedEvent.TaskId);
+            eventId = statusChangedEvent.EventId;
 
             if (statusChangedEvent.AssignedToUserId.HasValue)
             {
                 notification = new Notification
                 {
                     Id = Guid.NewGuid(),
+                    EventId = eventId,
                     TaskId = statusChangedEvent.TaskId,
                     UserId = statusChangedEvent.AssignedToUserId.Value,
                     Title = "Task status updated",
@@ -278,30 +380,80 @@ public class Worker : BackgroundService
             _logger.LogWarning(
                 "Unknown routing key received: {RoutingKey}",
                 eventArgs.RoutingKey);
+
+            return;
         }
 
-        if (notification != null)
+        if (notification == null)
         {
-            using var scope = _scopeFactory.CreateScope();
-
-            var dbContext = scope.ServiceProvider
-                .GetRequiredService<NotificationDbContext>();
-
-            dbContext.Notifications.Add(notification);
-
-            await dbContext.SaveChangesAsync(stoppingToken);
-
             _logger.LogInformation(
-                "Notification saved. NotificationId: {NotificationId}, TaskId: {TaskId}, UserId: {UserId}",
-                notification.Id,
-                notification.TaskId,
-                notification.UserId);
+                "No notification required for event {EventId}.",
+                eventId);
 
-            try
+            return;
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+
+        var dbContext = scope.ServiceProvider
+            .GetRequiredService<NotificationDbContext>();
+
+        // First check: avoid unnecessary duplicate inserts.
+        var alreadyExists = await dbContext.Notifications
+            .AnyAsync(
+                x => x.EventId == eventId,
+                stoppingToken);
+
+        if (alreadyExists)
+        {
+            _logger.LogInformation(
+                "Duplicate event {EventId} detected. Skipping notification.",
+                eventId);
+
+            return;
+        }
+
+        dbContext.Notifications.Add(notification);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(stoppingToken);
+        }
+        catch (DbUpdateException)
+        {
+            // The unique index is the final protection against
+            // simultaneous duplicate deliveries.
+            dbContext.Entry(notification).State = EntityState.Detached;
+
+            var duplicateExists = await dbContext.Notifications
+                .AnyAsync(
+                    x => x.EventId == eventId,
+                    stoppingToken);
+
+            if (duplicateExists)
             {
-                await _hubContext.Clients
-                    .Group(notification.UserId.ToString())
-                    .SendAsync("ReceiveNotification", new
+                _logger.LogInformation(
+                    "Duplicate event {EventId} rejected by database index.",
+                    eventId);
+
+                return;
+            }
+
+            throw;
+        }
+
+        _logger.LogInformation(
+            "Notification saved. EventId: {EventId}, NotificationId: {NotificationId}",
+            eventId,
+            notification.Id);
+
+        try
+        {
+            await _hubContext.Clients
+                .Group(notification.UserId.ToString())
+                .SendAsync(
+                    "ReceiveNotification",
+                    new
                     {
                         notification.Id,
                         notification.TaskId,
@@ -310,33 +462,100 @@ public class Worker : BackgroundService
                         notification.Type,
                         notification.IsRead,
                         notification.CreatedAtUtc
-                    }, stoppingToken);
+                    },
+                    stoppingToken);
 
-                _logger.LogInformation(
-                    "Real-time notification sent to UserId: {UserId}",
-                    notification.UserId);
-            }
-            catch (Exception ex)
-            {
-                // Notification is already saved in the database.
-                // A later frontend refresh can retrieve it.
-                _logger.LogError(
-                    ex,
-                    "Notification saved, but SignalR delivery failed for UserId: {UserId}",
-                    notification.UserId);
-            }
+            _logger.LogInformation(
+                "Real-time notification sent to UserId: {UserId}",
+                notification.UserId);
+        }
+        catch (Exception ex)
+        {
+            // The notification is already persisted.
+            // The frontend can retrieve it through its API.
+            _logger.LogError(
+                ex,
+                "Notification saved, but SignalR delivery failed for UserId: {UserId}",
+                notification.UserId);
+        }
+    }
+
+    private async Task PublishRetryOrDeadLetterAsync(
+        BasicDeliverEventArgs eventArgs,
+        IChannel publisherChannel,
+        CancellationToken cancellationToken)
+    {
+        var currentRetryCount = GetRetryCount(eventArgs.BasicProperties);
+
+        var properties = new BasicProperties
+        {
+            Persistent = true,
+            MessageId = eventArgs.BasicProperties.MessageId,
+            Type = eventArgs.BasicProperties.Type,
+            ContentType = eventArgs.BasicProperties.ContentType,
+            Headers = eventArgs.BasicProperties.Headers == null
+                ? new Dictionary<string, object?>()
+                : new Dictionary<string, object?>(
+                    eventArgs.BasicProperties.Headers)
+        };
+
+        string destinationExchange;
+
+        if (currentRetryCount < MaxRetryCount)
+        {
+            var nextRetryCount = currentRetryCount + 1;
+
+            properties.Headers["x-retry-count"] = nextRetryCount;
+
+            destinationExchange = RetryExchangeName;
+
+            _logger.LogWarning(
+                "Scheduling retry {RetryCount}/{MaxRetryCount} for routing key {RoutingKey}.",
+                nextRetryCount,
+                MaxRetryCount,
+                eventArgs.RoutingKey);
         }
         else
         {
-            _logger.LogInformation(
-                "No notification created for routing key {RoutingKey}.",
+            destinationExchange = DeadLetterExchangeName;
+
+            _logger.LogError(
+                "Message exceeded {MaxRetryCount} retries. Sending to dead-letter queue. RoutingKey: {RoutingKey}",
+                MaxRetryCount,
                 eventArgs.RoutingKey);
         }
 
-        // Acknowledge after successful processing.
-        await channel.BasicAckAsync(
-            deliveryTag: eventArgs.DeliveryTag,
-            multiple: false,
-            cancellationToken: stoppingToken);
+        await publisherChannel.BasicPublishAsync(
+            exchange: destinationExchange,
+            routingKey: eventArgs.RoutingKey,
+            mandatory: true,
+            basicProperties: properties,
+            body: eventArgs.Body,
+            cancellationToken: cancellationToken);
+    }
+
+    private static int GetRetryCount(
+        IReadOnlyBasicProperties properties)
+    {
+        if (properties.Headers == null ||
+            !properties.Headers.TryGetValue(
+                "x-retry-count",
+                out var value) ||
+            value == null)
+        {
+            return 0;
+        }
+
+        return value switch
+        {
+            byte number => number,
+            short number => number,
+            int number => number,
+            long number => checked((int)number),
+            byte[] bytes when int.TryParse(
+                Encoding.UTF8.GetString(bytes),
+                out var parsed) => parsed,
+            _ => 0
+        };
     }
 }
