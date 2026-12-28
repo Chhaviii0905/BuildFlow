@@ -55,9 +55,11 @@ public class OutboxPublisherService : BackgroundService
                 _logger.LogInformation(
                     "Outbox publisher connected to RabbitMQ.");
 
-                while (!stoppingToken.IsCancellationRequested)
+                while (!stoppingToken.IsCancellationRequested && connection.IsOpen && channel.IsOpen)
                 {
                     IReadOnlyList<Core.Domain.Entities.OutboxMessage> messages;
+                    var pollingDelay = TimeSpan.FromSeconds(2);
+                    var maxPollingDelay = TimeSpan.FromSeconds(30);
 
                     await using (var scope = _scopeFactory.CreateAsyncScope())
                     {
@@ -72,12 +74,17 @@ public class OutboxPublisherService : BackgroundService
 
                     if (messages.Count == 0)
                     {
-                        await Task.Delay(
-                            TimeSpan.FromSeconds(2),
-                            stoppingToken);
+                        await Task.Delay(pollingDelay, stoppingToken);
+
+                        pollingDelay = TimeSpan.FromSeconds(
+                            Math.Min(
+                                pollingDelay.TotalSeconds * 2,
+                                maxPollingDelay.TotalSeconds));
 
                         continue;
                     }
+
+                    pollingDelay = TimeSpan.FromSeconds(2);
 
                     foreach (var message in messages)
                     {

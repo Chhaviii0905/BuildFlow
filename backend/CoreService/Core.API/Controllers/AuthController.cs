@@ -27,6 +27,16 @@ public class AuthController : ControllerBase
 
             return StatusCode(201, ApiResponseFactory.Success(201, "User registered successfully.", result));
         }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new
+            {
+                status = 400,
+                message = ex.Message,
+                success = false,
+                data = (object?)null
+            });
+        }
         catch (InvalidOperationException ex)
         {
             return Conflict(ApiResponseFactory.Failure<object>(409, ex.Message));
