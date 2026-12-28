@@ -38,26 +38,29 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const logout = useCallback(async () => {
     try {
       await logoutUser();
-    } catch (error: any) {
-      showError("Server logout failed", error);
-    } finally {
-      clearAuth();
-    }
-  }, []);
+    } catch (error) {
+      showError(
+        "Server logout failed",
+        "You're signed out here, but the server session may still be active."
+      );
+  } finally {
+    clearAuth();
+  }
+}, []);
 
-  const contextValue = useMemo(
-    () => ({
-      auth,
-      isAuthenticated: !!auth,
-      login,
-      logout
-    }),
-    [auth, login, logout]
-  );
+const contextValue = useMemo(
+  () => ({
+    auth,
+    isAuthenticated: !!auth,
+    login,
+    logout
+  }),
+  [auth, login, logout]
+);
 
-  return (
-    <AuthContext.Provider value={contextValue}>
-      {children}
-    </AuthContext.Provider>
-  );
+return (
+  <AuthContext.Provider value={contextValue}>
+    {children}
+  </AuthContext.Provider>
+);
 }
