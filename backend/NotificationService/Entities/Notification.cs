@@ -4,6 +4,8 @@ public class Notification
 {
     public Guid Id { get; set; }
 
+    public Guid? EventId { get; set; }
+
     public Guid TaskId { get; set; }
 
     public Guid UserId { get; set; }

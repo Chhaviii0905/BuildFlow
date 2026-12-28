@@ -19,7 +19,7 @@ import type { TaskResponse } from "../../../types/task";
 import type { ProjectMember } from "../../../types/projectMember";
 
 import "./ProjectTaskModal.css";
-import { formatDateTime } from "../../../utils/dateUtils";
+import { formatDateForInput } from "../../../utils/dateUtils";
 import { showError, showToast } from "../../../utils/swal";
 
 interface ProjectTaskModalProps {
@@ -52,7 +52,7 @@ function ProjectTaskModal({
   );
 
   const [dueDate, setDueDate] = useState(
-    formatDateTime(task?.dueDateUtc)
+    formatDateForInput(task?.dueDateUtc)
   );
 
   const [submitting, setSubmitting] = useState(false);

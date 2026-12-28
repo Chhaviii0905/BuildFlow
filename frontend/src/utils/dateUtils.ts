@@ -24,3 +24,28 @@ export const formatDateTime = (date: string | null | undefined) => {
     timeZone: INDIA_TIME_ZONE,
   });
 };
+
+export const formatDateForInput = (
+  date: string | null | undefined
+) => {
+  if (!date) return "";
+
+  const parsedDate = new Date(date);
+  if (Number.isNaN(parsedDate.getTime())) return "";
+
+  const parts = new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: INDIA_TIME_ZONE,
+  }).formatToParts(parsedDate);
+
+  const getPart = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value;
+
+  const year = getPart("year");
+  const month = getPart("month");
+  const day = getPart("day");
+
+  return year && month && day ? `${year}-${month}-${day}` : "";
+};
