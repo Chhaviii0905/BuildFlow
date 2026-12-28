@@ -1,20 +1,7 @@
-
-import {
-  useState,
-  useMemo,
-  useCallback,
-  useEffect,
-  type ReactNode
-} from "react";
-
+import { useState, useMemo, useCallback, useEffect, type ReactNode } from "react";
 import type { LoginRequest } from "../types/auth";
-import { loginUser } from "../services/authService";
-import {
-  saveAuth,
-  getStoredAuth,
-  clearAuth,
-  type StoredAuth
-} from "../utils/authStorage";
+import { loginUser, logoutUser } from "../services/authService";
+import { saveAuth, getStoredAuth, clearAuth, type StoredAuth } from "../utils/authStorage";
 import { AuthContext } from "./AuthContextState";
 
 interface AuthProviderProps {
@@ -47,8 +34,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     saveAuth(response.data);
   }, []);
 
-  const logout = useCallback(() => {
-    clearAuth();
+  const logout = useCallback(async () => {
+    try {
+      const response = await logoutUser();
+      if (!response.success || !response.data) {
+        throw new Error(response.message || "Login failed.");
+      }
+    } finally {
+      clearAuth();
+    }
   }, []);
 
   const contextValue = useMemo(
@@ -67,4 +61,3 @@ export function AuthProvider({ children }: AuthProviderProps) {
     </AuthContext.Provider>
   );
 }
-

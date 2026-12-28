@@ -35,7 +35,15 @@ const refreshAccessToken = async (): Promise<string> => {
 
     return auth.accessToken;
   } catch (error) {
-    clearAuth();
+    // Clear authentication only when the refresh token is rejected.
+    if (
+      axios.isAxiosError(error) &&
+      (error.response?.status === 401 || error.response?.status === 403)
+    ) {
+      clearAuth();
+    }
+
+    // Network errors and server errors must not automatically log out the user.
     throw error;
   }
 };
@@ -74,20 +82,20 @@ export const attachAuthInterceptors = (client: AxiosInstance) => {
         "/api/auth/logout"
       ];
 
-      if (
-        excludedEndpoints.some((endpoint) => requestUrl.includes(endpoint)) ||
-        originalRequest._retry
-      ) {
-        if (originalRequest._retry) {
-          clearAuth();
-        }
+      if (excludedEndpoints.some((endpoint) => requestUrl.includes(endpoint))) {
+        return Promise.reject(error);
+      }
 
+      // Prevent infinite retry loops.
+      if (originalRequest._retry) {
+        clearAuth();
         return Promise.reject(error);
       }
 
       originalRequest._retry = true;
 
       try {
+        // Share one refresh request between concurrent API requests.
         if (!refreshPromise) {
           refreshPromise = refreshAccessToken().finally(() => {
             refreshPromise = null;

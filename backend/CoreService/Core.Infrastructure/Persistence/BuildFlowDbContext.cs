@@ -17,7 +17,7 @@ namespace Core.Infrastructure.Persistence
         public DbSet<TaskItem> TaskItems => Set<TaskItem>();
         public DbSet<Comment> Comments => Set<Comment>();
         public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
-
+        public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -120,6 +120,29 @@ namespace Core.Infrastructure.Persistence
 
             modelBuilder.Entity<RefreshToken>()
                 .HasIndex(rt => rt.FamilyId);
+
+            // OutboxMessage configuration
+            modelBuilder.Entity<OutboxMessage>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+
+                entity.Property(x => x.EventType)
+                    .HasMaxLength(200)
+                    .IsRequired();
+
+                entity.Property(x => x.Content)
+                    .IsRequired();
+
+                entity.Property(x => x.LastError)
+                    .HasMaxLength(4000);
+
+                entity.HasIndex(x => new
+                {
+                    x.ProcessedAtUtc,
+                    x.NextAttemptAtUtc,
+                    x.LockedUntilUtc
+                });
+            });
         }
 
     }

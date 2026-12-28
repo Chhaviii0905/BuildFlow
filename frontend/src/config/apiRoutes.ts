@@ -1,7 +1,8 @@
 export const API_ROUTES = {
   AUTH: {
     REGISTER: "/api/Auth/register",
-    LOGIN: "/api/Auth/login"
+    LOGIN: "/api/Auth/login",
+    LOGOUT: "/api/Auth/logout",
   },
   PROJECTS: {
     GET_ALL: "/api/Projects",

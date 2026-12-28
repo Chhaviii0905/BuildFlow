@@ -54,7 +54,6 @@ builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IProjectRepository, ProjectRepository>();
-builder.Services.AddScoped<IProjectRepository, ProjectRepository>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<ITaskRepository, TaskRepository>();
 builder.Services.AddScoped<ITaskService, TaskService>();
@@ -63,6 +62,8 @@ builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<ICommentRepository, CommentRepository>();
 builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+builder.Services.AddScoped<IOutboxRepository, OutboxRepository>();
+builder.Services.AddHostedService<OutboxPublisherService>();
 
 // JWT configuration
 var jwtKey = builder.Configuration["Jwt:Key"]
@@ -129,31 +130,45 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // CORS
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
+
+if (allowedOrigins.Length == 0)
+{
+    throw new InvalidOperationException(
+        "At least one CORS allowed origin must be configured.");
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
         policy
-            .WithOrigins("http://localhost:5173")
+            .WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
     });
 });
 
-builder.Services.AddSingleton<IConnectionFactory>(_ =>
+// RabbitMQ connection factory
+var rabbitMqUri = builder.Configuration["RabbitMQ:Uri"];
+
+if (!Uri.TryCreate(rabbitMqUri, UriKind.Absolute, out var rabbitMqConnectionUri) ||
+    (rabbitMqConnectionUri.Scheme != "amqp" &&
+     rabbitMqConnectionUri.Scheme != "amqps"))
 {
-    var configuration = builder.Configuration;
+    throw new InvalidOperationException(
+        "A valid RabbitMQ connection URI must be configured.");
+}
 
-    return new ConnectionFactory
+builder.Services.AddSingleton<IConnectionFactory>(_ =>
+    new ConnectionFactory
     {
-        HostName = configuration["RabbitMQ:HostName"]!,
-        UserName = configuration["RabbitMQ:UserName"]!,
-        Password = configuration["RabbitMQ:Password"]!
-    };
-});
-
-builder.Services.AddScoped<IEventPublisher, RabbitMqEventPublisher>();
+        Uri = rabbitMqConnectionUri,
+        AutomaticRecoveryEnabled = false
+    });
 
 var app = builder.Build();
 

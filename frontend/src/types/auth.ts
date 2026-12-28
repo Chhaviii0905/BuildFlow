@@ -24,3 +24,10 @@ export interface LoginResponse {
   accessToken: string;
   expiresAtUtc: string;
 }
+
+export interface LogoutResponse {
+  status: number;
+  message: string;
+  success: boolean;
+  data: []
+}

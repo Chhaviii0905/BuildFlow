@@ -78,9 +78,7 @@ function NotificationBell() {
             if (controller.signal.aborted) return;
 
             try {
-                connection = await createNotificationHubConnection(
-                    auth.accessToken,
-                    notification => {
+                connection = await createNotificationHubConnection(auth.accessToken, notification => {
                         if (controller.signal.aborted) return;
 
                         setNotifications(previous => {
@@ -95,8 +93,14 @@ function NotificationBell() {
                             setUnreadCount(previous => previous + 1);
                         }
                     },
-                    controller.signal
+                    controller.signal,
+                    async () => {
+                        if (controller.signal.aborted) return;
+                        console.log("Refreshing notifications after SignalR reconnection.");
+                        await fetchNotifications();
+                    }
                 );
+
             } catch (error) {
                 if (!controller.signal.aborted) {
                     console.error("SignalR connection failed:", error);
@@ -156,10 +160,7 @@ function NotificationBell() {
                     ? err.message
                     : null;
 
-            showError(
-                "Unable to update notification",
-                message || "Please try again."
-            );
+            showError("Unable to update notification", message || "Please try again.");
         }
     };
 
