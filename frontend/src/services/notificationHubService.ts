@@ -1,5 +1,7 @@
 import { HubConnection, HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import type { Notification } from "../types/notification";
+import { getStoredAuth } from "../utils/authStorage";
+import { refreshAccessToken } from "./authInterceptor";
 
 const delay = (ms: number, signal: AbortSignal): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -20,8 +22,22 @@ const delay = (ms: number, signal: AbortSignal): Promise<void> =>
         );
     });
 
+const getValidAccessToken = async (): Promise<string> => {
+    const auth = getStoredAuth();
+    if (!auth) {
+        throw new Error("User is not authenticated.");
+    }
+    const expiresAt = new Date(auth.expiresAtUtc).getTime();
+
+    // Refresh the token if it expires within the next 30 seconds.
+    if (expiresAt <= Date.now() + 30_000) {
+        return await refreshAccessToken();
+    }
+
+    return auth.accessToken;
+};
+
 export const createNotificationHubConnection = async (
-    accessToken: string,
     onNotification: (notification: Notification) => void,
     signal: AbortSignal,
     onReconnected?: () => void | Promise<void>
@@ -30,7 +46,7 @@ export const createNotificationHubConnection = async (
 
     const connection = new HubConnectionBuilder()
         .withUrl(`${baseUrl}/hubs/notifications`, {
-            accessTokenFactory: () => accessToken
+            accessTokenFactory: getValidAccessToken
         })
         .withAutomaticReconnect({
             nextRetryDelayInMilliseconds: retryContext => {

@@ -3,16 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { HubConnection } from "@microsoft/signalr";
 import { Bell, BellRing, Check, Inbox } from "lucide-react";
-
-import {
-    getMyNotifications,
-    getUnreadNotificationCount,
-    markNotificationAsRead
-} from "../../services/notificationService";
-
+import { getMyNotifications, getUnreadNotificationCount, markNotificationAsRead } from "../../services/notificationService";
 import { createNotificationHubConnection } from "../../services/notificationHubService";
 import { useAuth } from "../../context/useAuth";
-
 import type { Notification } from "../../types/notification";
 import { formatDate } from "../../utils/dateUtils";
 import { showError } from "../../utils/swal";
@@ -20,7 +13,7 @@ import { showError } from "../../utils/swal";
 import "./NotificationBell.css";
 
 function NotificationBell() {
-    const { auth, isAuthenticated } = useAuth();
+   const { isAuthenticated } = useAuth();
 
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
@@ -60,7 +53,7 @@ function NotificationBell() {
 
     // Initialize notification fetching and SignalR connection
     useEffect(() => {
-        if (!isAuthenticated || !auth?.accessToken) {
+        if (!isAuthenticated) {
             queueMicrotask(() => {
                 setNotifications([]);
                 setUnreadCount(0);
@@ -78,7 +71,7 @@ function NotificationBell() {
             if (controller.signal.aborted) return;
 
             try {
-                connection = await createNotificationHubConnection(auth.accessToken, notification => {
+                connection = await createNotificationHubConnection(notification => {
                         if (controller.signal.aborted) return;
 
                         setNotifications(previous => {
@@ -117,7 +110,7 @@ function NotificationBell() {
                 void connection.stop();
             }
         };
-    }, [isAuthenticated, auth?.accessToken]);
+    }, [isAuthenticated]);
 
     // Close dropdown when clicking outside
     useEffect(() => {

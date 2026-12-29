@@ -10,9 +10,7 @@ declare module "axios" {
 }
 
 const coreApiBaseUrl = import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, "");
-
 let refreshPromise: Promise<string> | null = null;
-
 const performRefresh = async (): Promise<string> => {
   try {
     const response = await axios.post(`${coreApiBaseUrl}/api/Auth/refresh`, {}, { withCredentials: true });
@@ -34,16 +32,40 @@ const performRefresh = async (): Promise<string> => {
   }
 };
 
+const refreshWithConflictRetry = async (): Promise<string> => {
+  try {
+    return await performRefresh();
+  } catch (error) {
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 409
+    ) {
+      // Allow the successful concurrent request to update the cookie.
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // Retry only once.
+      return performRefresh();
+    }
+
+    throw error;
+  }
+};
+
 export const refreshAccessToken = async (): Promise<string> => {
-  // Serialize refresh requests across tabs sharing the same cookie.
-  if (!navigator.locks) {
-    return performRefresh();
+  if (!refreshPromise) {
+    refreshPromise = navigator.locks
+      ? navigator.locks.request(
+        "buildflow-auth-refresh",
+        refreshWithConflictRetry
+      )
+      : refreshWithConflictRetry();
   }
 
-  return navigator.locks.request(
-    "buildflow-auth-refresh",
-    () => performRefresh()
-  );
+  try {
+    return await refreshPromise;
+  } finally {
+    refreshPromise = null;
+  }
 };
 
 export const attachAuthInterceptors = (client: AxiosInstance) => {
@@ -72,10 +94,10 @@ export const attachAuthInterceptors = (client: AxiosInstance) => {
       const requestUrl = originalRequest.url?.toLowerCase() ?? "";
 
       const excludedEndpoints = [
-        "/api/Auth/login",
-        "/api/Auth/register",
-        "/api/Auth/refresh",
-        "/api/Auth/logout"
+        "/api/auth/login",
+        "/api/auth/register",
+        "/api/auth/refresh",
+        "/api/auth/logout"
       ];
 
       if (excludedEndpoints.some((endpoint) => requestUrl.includes(endpoint))) {

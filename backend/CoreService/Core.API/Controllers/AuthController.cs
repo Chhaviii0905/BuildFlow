@@ -1,5 +1,6 @@
 ﻿using Core.Application.DTOs.Auth;
 using Core.Application.DTOs.Common;
+using Core.Application.Exceptions;
 using Core.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -87,15 +88,23 @@ public class AuthController : ControllerBase
 
             var result = await _authService.RefreshAsync(refreshToken!);
 
-            SetRefreshTokenCookie(result.RefreshToken, result.RefreshTokenExpiresAtUtc);
+            SetRefreshTokenCookie(
+                result.RefreshToken,
+                result.RefreshTokenExpiresAtUtc);
 
             return Ok(ApiResponseFactory.Success(
                 200,
                 "Token refreshed successfully.",
                 result.LoginResponse));
         }
+        catch (RefreshTokenConflictException ex)
+        {
+            return Conflict(
+                ApiResponseFactory.Failure<object>(409, ex.Message));
+        }
         catch (UnauthorizedAccessException ex)
         {
+            // Clear only genuinely invalid or expired sessions.
             ClearRefreshTokenCookie();
 
             return Unauthorized(
