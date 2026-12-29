@@ -13,8 +13,6 @@ public class OutboxPublisherService : BackgroundService
 {
     private const string ExchangeName = "buildflow.events";
     private const int BatchSize = 20;
-    private static readonly TimeSpan FallbackWait = TimeSpan.FromMinutes(5);
-
     private readonly IConnectionFactory _connectionFactory;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOutboxSignal _outboxSignal;
@@ -92,27 +90,16 @@ public class OutboxPublisherService : BackgroundService
                                     stoppingToken);
                         }
 
-                        var waitTime = FallbackWait;
+                        var waitTime = Timeout.InfiniteTimeSpan;
 
                         if (nextWakeUp.HasValue)
                         {
-                            var remainingTime =
-                                nextWakeUp.Value - DateTime.UtcNow;
+                            var remaining = nextWakeUp.Value - DateTime.UtcNow;
 
-                            if (remainingTime > TimeSpan.Zero &&
-                                remainingTime < FallbackWait)
-                            {
-                                waitTime = remainingTime;
-                            }
-                            else if (remainingTime <= TimeSpan.Zero)
-                            {
-                                waitTime = TimeSpan.FromSeconds(1);
-                            }
+                            waitTime = remaining > TimeSpan.FromSeconds(1) ? remaining : TimeSpan.FromSeconds(1);
                         }
 
-                        await _outboxSignal.WaitAsync(
-                            waitTime,
-                            stoppingToken);
+                        await _outboxSignal.WaitAsync(waitTime, stoppingToken);
 
                         continue;
                     }
