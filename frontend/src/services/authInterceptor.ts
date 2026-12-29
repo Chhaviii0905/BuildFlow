@@ -1,9 +1,5 @@
 
-import axios, {
-  type AxiosInstance,
-  type InternalAxiosRequestConfig
-} from "axios";
-
+import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import { getStoredAuth, saveAuth, clearAuth } from "../utils/authStorage";
 import type { LoginResponse } from "../types/auth";
 
@@ -17,25 +13,16 @@ const coreApiBaseUrl = import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, "");
 
 let refreshPromise: Promise<string> | null = null;
 
-const refreshAccessToken = async (): Promise<string> => {
+const performRefresh = async (): Promise<string> => {
   try {
-    const response = await axios.post(
-      `${coreApiBaseUrl}/api/Auth/refresh`,
-      {},
-      { withCredentials: true }
-    );
-
+    const response = await axios.post(`${coreApiBaseUrl}/api/Auth/refresh`, {}, { withCredentials: true });
     const loginResponse = response.data?.data as LoginResponse | undefined;
 
     if (!loginResponse?.accessToken) {
       throw new Error("Invalid refresh response.");
     }
-
-    const auth = saveAuth(loginResponse);
-
-    return auth.accessToken;
+    return saveAuth(loginResponse).accessToken;
   } catch (error) {
-    // Clear authentication only when the refresh token is rejected.
     if (
       axios.isAxiosError(error) &&
       (error.response?.status === 401 || error.response?.status === 403)
@@ -43,9 +30,20 @@ const refreshAccessToken = async (): Promise<string> => {
       clearAuth();
     }
 
-    // Network errors and server errors must not automatically log out the user.
     throw error;
   }
+};
+
+export const refreshAccessToken = async (): Promise<string> => {
+  // Serialize refresh requests across tabs sharing the same cookie.
+  if (!navigator.locks) {
+    return performRefresh();
+  }
+
+  return navigator.locks.request(
+    "buildflow-auth-refresh",
+    () => performRefresh()
+  );
 };
 
 export const attachAuthInterceptors = (client: AxiosInstance) => {
@@ -65,9 +63,7 @@ export const attachAuthInterceptors = (client: AxiosInstance) => {
   client.interceptors.response.use(
     (response) => response,
     async (error) => {
-      const originalRequest = error.config as
-        | InternalAxiosRequestConfig
-        | undefined;
+      const originalRequest = error.config as InternalAxiosRequestConfig | undefined;
 
       if (error.response?.status !== 401 || !originalRequest) {
         return Promise.reject(error);
@@ -76,17 +72,16 @@ export const attachAuthInterceptors = (client: AxiosInstance) => {
       const requestUrl = originalRequest.url?.toLowerCase() ?? "";
 
       const excludedEndpoints = [
-        "/api/auth/login",
-        "/api/auth/register",
-        "/api/auth/refresh",
-        "/api/auth/logout"
+        "/api/Auth/login",
+        "/api/Auth/register",
+        "/api/Auth/refresh",
+        "/api/Auth/logout"
       ];
 
       if (excludedEndpoints.some((endpoint) => requestUrl.includes(endpoint))) {
         return Promise.reject(error);
       }
 
-      // Prevent infinite retry loops.
       if (originalRequest._retry) {
         clearAuth();
         return Promise.reject(error);
@@ -95,7 +90,6 @@ export const attachAuthInterceptors = (client: AxiosInstance) => {
       originalRequest._retry = true;
 
       try {
-        // Share one refresh request between concurrent API requests.
         if (!refreshPromise) {
           refreshPromise = refreshAccessToken().finally(() => {
             refreshPromise = null;

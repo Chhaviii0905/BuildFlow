@@ -167,10 +167,17 @@ public class AuthService : IAuthService
 
         var now = DateTime.UtcNow;
 
+        // Allow a short grace period for concurrent refresh requests.
+        var concurrencyGracePeriod = TimeSpan.FromSeconds(10);
+
         // A previously rotated token is being reused.
         if (existingToken.RevokedAtUtc != null)
         {
-            if (existingToken.ReplacedByTokenHash != null)
+            var recentlyRotated =
+                now - existingToken.RevokedAtUtc.Value <= concurrencyGracePeriod;
+
+            if (existingToken.ReplacedByTokenHash != null &&
+                !recentlyRotated)
             {
                 await _refreshTokenRepository.RevokeFamilyAsync(
                     existingToken.FamilyId, now);
@@ -197,6 +204,7 @@ public class AuthService : IAuthService
         }
 
         var newRefreshToken = _tokenService.GenerateRefreshToken();
+
         var newRefreshTokenHash =
             _tokenService.HashRefreshToken(newRefreshToken);
 
@@ -215,18 +223,11 @@ public class AuthService : IAuthService
 
         if (!rotated)
         {
-            // Another request may have rotated this token first.
-            var latestToken =
-                await _refreshTokenRepository.GetByTokenHashAsync(currentHash);
-
-            if (latestToken?.ReplacedByTokenHash != null)
-            {
-                await _refreshTokenRepository.RevokeFamilyAsync(
-                    latestToken.FamilyId, DateTime.UtcNow);
-            }
-
+            // Another request may have successfully rotated this token.
+            // Do not revoke the family immediately because this may be
+            // a legitimate concurrent refresh request.
             throw new UnauthorizedAccessException(
-                "Refresh token is no longer valid. Please log in again.");
+                "Refresh token was already rotated. Please retry with the latest session.");
         }
 
         var accessToken = _tokenService.CreateAccessToken(user);
