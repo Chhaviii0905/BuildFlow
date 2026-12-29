@@ -5,8 +5,7 @@ namespace Core.Application.Interfaces;
 
 public interface IOutboxRepository
 {
-    Task<IReadOnlyList<OutboxMessage>> ClaimPendingMessagesAsync(
-        int batchSize,
+    Task<IReadOnlyList<OutboxMessage>> ClaimPendingMessagesAsync(int batchSize,
         TimeSpan lockDuration,
         CancellationToken cancellationToken);
 
@@ -19,4 +18,6 @@ public interface IOutboxRepository
         string error,
         TimeSpan retryDelay,
         CancellationToken cancellationToken);
+
+    Task<DateTime?> GetNextWakeUpTimeAsync(CancellationToken cancellationToken);
 }

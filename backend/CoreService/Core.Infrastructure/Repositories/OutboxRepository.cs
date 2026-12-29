@@ -86,4 +86,16 @@ public class OutboxRepository : IOutboxRepository
                     .SetProperty(x => x.LastError, safeError),
                 cancellationToken);
     }
+
+    public async Task<DateTime?> GetNextWakeUpTimeAsync(CancellationToken cancellationToken)
+    {
+        return await _context.OutboxMessages
+            .Where(x => x.ProcessedAtUtc == null)
+            .Select(x => (DateTime?)(
+                x.LockedUntilUtc != null &&
+                x.LockedUntilUtc > x.NextAttemptAtUtc
+                    ? x.LockedUntilUtc.Value
+                    : x.NextAttemptAtUtc))
+            .MinAsync(cancellationToken);
+    }
 }

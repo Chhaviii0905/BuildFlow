@@ -3,6 +3,7 @@ using BuildFlow.Contracts.Events;
 using Core.Application.DTOs.Tasks;
 using Core.Application.Interfaces;
 using Core.Domain.Entities;
+using Core.Application.Interfaces;
 using Core.Domain.Enums;
 using TaskStatus = Core.Domain.Enums.TaskStatus;
 
@@ -12,13 +13,16 @@ public class TaskService : ITaskService
 {
     private readonly ITaskRepository _taskRepository;
     private readonly IProjectRepository _projectRepository;
+    private readonly IOutboxSignal _outboxSignal;
 
     public TaskService(
         ITaskRepository taskRepository,
-        IProjectRepository projectRepository)
+        IProjectRepository projectRepository,
+        IOutboxSignal outboxSignal)
     {
         _taskRepository = taskRepository;
         _projectRepository = projectRepository;
+        _outboxSignal = outboxSignal;
     }
 
     public async Task<TaskResponse> CreateAsync(
@@ -123,6 +127,8 @@ public class TaskService : ITaskService
         var createdTask = await _taskRepository.CreateAsync(
             task,
             outboxMessage);
+
+
 
         return MapToResponse(createdTask);
     }
@@ -272,6 +278,8 @@ public class TaskService : ITaskService
         // Save task update and outbox event together.
         await _taskRepository.UpdateAsync(task, outboxMessage);
 
+        _outboxSignal.Notify();
+
         var updatedTask =
             await _taskRepository.GetByIdForResponseAsync(taskId);
 
@@ -347,6 +355,7 @@ public class TaskService : ITaskService
 
         // Save task update and outbox event together.
         await _taskRepository.UpdateAsync(task, outboxMessage);
+        _outboxSignal.Notify();
 
         var updatedTask =
             await _taskRepository.GetByIdForResponseAsync(taskId);

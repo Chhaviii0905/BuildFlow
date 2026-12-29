@@ -64,6 +64,7 @@ builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IOutboxRepository, OutboxRepository>();
 builder.Services.AddHostedService<OutboxPublisherService>();
+builder.Services.AddSingleton<IOutboxSignal, OutboxSignal>();
 
 // JWT configuration
 var jwtKey = builder.Configuration["Jwt:Key"]

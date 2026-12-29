@@ -222,11 +222,7 @@ public class AuthService : IAuthService
 
         if (!rotated)
         {
-            // Another request may have successfully rotated this token.
-            // Do not revoke the family immediately because this may be
-            // a legitimate concurrent refresh request.
-            throw new UnauthorizedAccessException(
-                "Refresh token was already rotated. Please retry with the latest session.");
+            throw new RefreshTokenConflictException("Token was just rotated.");
         }
 
         var accessToken = _tokenService.CreateAccessToken(user);

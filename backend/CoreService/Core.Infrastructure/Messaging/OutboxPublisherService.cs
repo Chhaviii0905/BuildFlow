@@ -1,6 +1,7 @@
 ﻿
 using System.Text;
 using Core.Application.Interfaces;
+using Core.Domain.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,18 +13,22 @@ public class OutboxPublisherService : BackgroundService
 {
     private const string ExchangeName = "buildflow.events";
     private const int BatchSize = 20;
+    private static readonly TimeSpan FallbackWait = TimeSpan.FromMinutes(5);
 
     private readonly IConnectionFactory _connectionFactory;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IOutboxSignal _outboxSignal;
     private readonly ILogger<OutboxPublisherService> _logger;
 
     public OutboxPublisherService(
         IConnectionFactory connectionFactory,
         IServiceScopeFactory scopeFactory,
+        IOutboxSignal outboxSignal,
         ILogger<OutboxPublisherService> logger)
     {
         _connectionFactory = connectionFactory;
         _scopeFactory = scopeFactory;
+        _outboxSignal = outboxSignal;
         _logger = logger;
     }
 
@@ -38,7 +43,8 @@ public class OutboxPublisherService : BackgroundService
                     await _connectionFactory.CreateConnectionAsync(
                         stoppingToken);
 
-                await using var channel = await connection.CreateChannelAsync(
+                await using var channel =
+                    await connection.CreateChannelAsync(
                         new CreateChannelOptions(
                             publisherConfirmationsEnabled: true,
                             publisherConfirmationTrackingEnabled: true),
@@ -55,11 +61,11 @@ public class OutboxPublisherService : BackgroundService
                 _logger.LogInformation(
                     "Outbox publisher connected to RabbitMQ.");
 
-                while (!stoppingToken.IsCancellationRequested && connection.IsOpen && channel.IsOpen)
+                while (!stoppingToken.IsCancellationRequested &&
+                       connection.IsOpen &&
+                       channel.IsOpen)
                 {
-                    IReadOnlyList<Core.Domain.Entities.OutboxMessage> messages;
-                    var pollingDelay = TimeSpan.FromSeconds(2);
-                    var maxPollingDelay = TimeSpan.FromSeconds(30);
+                    IReadOnlyList<OutboxMessage> messages;
 
                     await using (var scope = _scopeFactory.CreateAsyncScope())
                     {
@@ -74,17 +80,42 @@ public class OutboxPublisherService : BackgroundService
 
                     if (messages.Count == 0)
                     {
-                        await Task.Delay(pollingDelay, stoppingToken);
+                        DateTime? nextWakeUp;
 
-                        pollingDelay = TimeSpan.FromSeconds(
-                            Math.Min(
-                                pollingDelay.TotalSeconds * 2,
-                                maxPollingDelay.TotalSeconds));
+                        await using (var scope = _scopeFactory.CreateAsyncScope())
+                        {
+                            var repository = scope.ServiceProvider
+                                .GetRequiredService<IOutboxRepository>();
+
+                            nextWakeUp =
+                                await repository.GetNextWakeUpTimeAsync(
+                                    stoppingToken);
+                        }
+
+                        var waitTime = FallbackWait;
+
+                        if (nextWakeUp.HasValue)
+                        {
+                            var remainingTime =
+                                nextWakeUp.Value - DateTime.UtcNow;
+
+                            if (remainingTime > TimeSpan.Zero &&
+                                remainingTime < FallbackWait)
+                            {
+                                waitTime = remainingTime;
+                            }
+                            else if (remainingTime <= TimeSpan.Zero)
+                            {
+                                waitTime = TimeSpan.FromSeconds(1);
+                            }
+                        }
+
+                        await _outboxSignal.WaitAsync(
+                            waitTime,
+                            stoppingToken);
 
                         continue;
                     }
-
-                    pollingDelay = TimeSpan.FromSeconds(2);
 
                     foreach (var message in messages)
                     {
