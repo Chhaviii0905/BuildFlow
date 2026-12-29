@@ -7,6 +7,7 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
+  isInitializing: boolean;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);

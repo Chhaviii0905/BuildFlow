@@ -1,6 +1,6 @@
+
 import type { LoginResponse } from "../types/auth";
 
-const AUTH_STORAGE_KEY = "buildflow_auth";
 const AUTH_CHANGED_EVENT = "buildflow:auth-changed";
 
 export interface StoredAuth {
@@ -12,6 +12,9 @@ export interface StoredAuth {
   accessToken: string;
   expiresAtUtc: string;
 }
+
+// Module-level memory storage. Nothing is persisted in localStorage.
+let currentAuth: StoredAuth | null = null;
 
 const notifyAuthChanged = (auth: StoredAuth | null) => {
   window.dispatchEvent(
@@ -30,36 +33,17 @@ export const saveAuth = (data: LoginResponse): StoredAuth => {
     expiresAtUtc: data.expiresAtUtc
   };
 
-  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(auth));
+  currentAuth = auth;
   notifyAuthChanged(auth);
 
   return auth;
 };
 
 export const getStoredAuth = (): StoredAuth | null => {
-  const storedData = localStorage.getItem(AUTH_STORAGE_KEY);
-
-  if (!storedData) {
-    return null;
-  }
-
-  try {
-    const auth: StoredAuth = JSON.parse(storedData);
-
-    if (!auth.accessToken || !auth.expiresAtUtc) {
-      clearAuth();
-      return null;
-    }
-
-    // Keep expired access tokens until refresh is attempted.
-    return auth;
-  } catch {
-    clearAuth();
-    return null;
-  }
+  return currentAuth;
 };
 
 export const clearAuth = (): void => {
-  localStorage.removeItem(AUTH_STORAGE_KEY);
+  currentAuth = null;
   notifyAuthChanged(null);
 };
