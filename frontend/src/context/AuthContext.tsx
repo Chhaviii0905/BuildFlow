@@ -1,11 +1,12 @@
-import { useState, useMemo, useCallback, useEffect, type ReactNode } from "react";
+
+import { useState, useMemo, useCallback, useEffect, useRef, type ReactNode } from "react";
+import axios from "axios";
 import type { LoginRequest } from "../types/auth";
 import { loginUser, logoutUser } from "../services/authService";
 import { saveAuth, getStoredAuth, clearAuth, type StoredAuth } from "../utils/authStorage";
 import { refreshAccessToken } from "../services/authInterceptor";
 import { AuthContext } from "./AuthContextState";
 import { showError } from "../utils/swal";
-import axios from "axios";
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -14,6 +15,8 @@ interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [auth, setAuth] = useState<StoredAuth | null>(() => getStoredAuth());
   const [isInitializing, setIsInitializing] = useState(true);
+  const [initializationError, setInitializationError] = useState<string | null>(null);
+  const authChannelRef = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
     const handleAuthChanged = () => {
@@ -28,31 +31,61 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   useEffect(() => {
-    let isActive = true;
+    const channel = new BroadcastChannel("buildflow-auth");
 
-    const restoreSession = async () => {
-      try {
-        if (!getStoredAuth()) {
-          await refreshAccessToken();
-        }
-      } catch (error) {
-        showError("Session Restoration Failed", "Not able to restore user session")
-        if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) {
-          clearAuth();
-        }
-      } finally {
-        if (isActive) {
-          setIsInitializing(false);
-        }
+    authChannelRef.current = channel;
+
+    channel.onmessage = (event: MessageEvent) => {
+      if (event.data?.type === "logout") {
+        clearAuth();
       }
     };
 
-    void restoreSession();
-
     return () => {
-      isActive = false;
+      channel.close();
+      authChannelRef.current = null;
     };
   }, []);
+
+  const performSessionRestore = useCallback(async () => {
+    try {
+      if (!getStoredAuth()) {
+        await refreshAccessToken();
+      }
+    } catch (error) {
+      console.error("Session restoration failed:", error);
+
+      if (
+        axios.isAxiosError(error) &&
+        [401, 403].includes(error.response?.status ?? 0)
+      ) {
+        clearAuth();
+      } else {
+        setInitializationError(
+          "Unable to connect to BuildFlow. Please check your connection and try again."
+        );
+      }
+    } finally {
+      setIsInitializing(false);
+    }
+  }, []);
+
+  const retrySessionRestore = useCallback(async () => {
+    setIsInitializing(true);
+    setInitializationError(null);
+
+    await performSessionRestore();
+  }, [performSessionRestore]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      void performSessionRestore();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [performSessionRestore]);
 
   const login = useCallback(async (credentials: LoginRequest) => {
     const response = await loginUser(credentials);
@@ -74,12 +107,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
       );
     } finally {
       clearAuth();
+
+      authChannelRef.current?.postMessage({
+        type: "logout"
+      });
     }
   }, []);
 
   const contextValue = useMemo(
-    () => ({ auth, isAuthenticated: !!auth, isInitializing, login, logout }),
-    [auth, isInitializing, login, logout]
+    () => ({
+      auth,
+      isAuthenticated: !!auth,
+      isInitializing,
+      initializationError,
+      login,
+      logout,
+      retrySessionRestore
+    }),
+    [auth, isInitializing, initializationError, login, logout, retrySessionRestore]
   );
 
   return (

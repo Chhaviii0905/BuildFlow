@@ -8,6 +8,8 @@ export interface AuthContextType {
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
   isInitializing: boolean;
+  initializationError: string | null;
+  retrySessionRestore: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
