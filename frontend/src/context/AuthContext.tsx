@@ -5,6 +5,7 @@ import { saveAuth, getStoredAuth, clearAuth, type StoredAuth } from "../utils/au
 import { refreshAccessToken } from "../services/authInterceptor";
 import { AuthContext } from "./AuthContextState";
 import { showError } from "../utils/swal";
+import axios from "axios";
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -26,24 +27,31 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
   }, []);
 
-  // Restore the session after a browser reload.
   useEffect(() => {
+    let isActive = true;
+
     const restoreSession = async () => {
       try {
-        await refreshAccessToken();
+        if (!getStoredAuth()) {
+          await refreshAccessToken();
+        }
       } catch (error) {
-        console.error("Session restoration failed:", error);
-        clearAuth();
+        showError("Session Restoration Failed", "Not able to restore user session")
+        if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) {
+          clearAuth();
+        }
       } finally {
-        setIsInitializing(false);
+        if (isActive) {
+          setIsInitializing(false);
+        }
       }
     };
 
-    if (!auth) {
-      void restoreSession();
-    } else {
-      setIsInitializing(false);
-    }
+    void restoreSession();
+
+    return () => {
+      isActive = false;
+    };
   }, []);
 
   const login = useCallback(async (credentials: LoginRequest) => {
