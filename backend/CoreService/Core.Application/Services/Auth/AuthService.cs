@@ -1,4 +1,5 @@
 ﻿using Core.Application.DTOs.Auth;
+using Core.Application.Exceptions;
 using Core.Application.Interfaces;
 using Core.Domain.Entities;
 using Microsoft.Extensions.Configuration;
@@ -173,18 +174,16 @@ public class AuthService : IAuthService
         // A previously rotated token is being reused.
         if (existingToken.RevokedAtUtc != null)
         {
-            var recentlyRotated =
-                now - existingToken.RevokedAtUtc.Value <= concurrencyGracePeriod;
-
-            if (existingToken.ReplacedByTokenHash != null &&
-                !recentlyRotated)
+            if (existingToken.ReplacedByTokenHash != null)
             {
+                if (now - existingToken.RevokedAtUtc.Value <= concurrencyGracePeriod)
+                    throw new RefreshTokenConflictException("Token was just rotated.");
+
                 await _refreshTokenRepository.RevokeFamilyAsync(
                     existingToken.FamilyId, now);
             }
 
-            throw new UnauthorizedAccessException(
-                "Refresh token is no longer valid. Please log in again.");
+            throw new UnauthorizedAccessException("Please log in again.");
         }
 
         if (existingToken.ExpiresAtUtc <= now)

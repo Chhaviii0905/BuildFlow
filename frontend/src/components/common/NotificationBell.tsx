@@ -13,8 +13,7 @@ import { showError } from "../../utils/swal";
 import "./NotificationBell.css";
 
 function NotificationBell() {
-   const { isAuthenticated } = useAuth();
-
+    const { auth, isAuthenticated } = useAuth();
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
@@ -72,20 +71,20 @@ function NotificationBell() {
 
             try {
                 connection = await createNotificationHubConnection(notification => {
-                        if (controller.signal.aborted) return;
+                    if (controller.signal.aborted) return;
 
-                        setNotifications(previous => {
-                            if (previous.some(item => item.id === notification.id)) {
-                                return previous;
-                            }
-
-                            return [notification, ...previous];
-                        });
-
-                        if (!notification.isRead) {
-                            setUnreadCount(previous => previous + 1);
+                    setNotifications(previous => {
+                        if (previous.some(item => item.id === notification.id)) {
+                            return previous;
                         }
-                    },
+
+                        return [notification, ...previous];
+                    });
+
+                    if (!notification.isRead) {
+                        setUnreadCount(previous => previous + 1);
+                    }
+                },
                     controller.signal,
                     async () => {
                         if (controller.signal.aborted) return;
@@ -110,7 +109,7 @@ function NotificationBell() {
                 void connection.stop();
             }
         };
-    }, [isAuthenticated]);
+    }, [isAuthenticated, auth?.user.id]);
 
     // Close dropdown when clicking outside
     useEffect(() => {
