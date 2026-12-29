@@ -3,7 +3,6 @@ using BuildFlow.Contracts.Events;
 using Core.Application.DTOs.Tasks;
 using Core.Application.Interfaces;
 using Core.Domain.Entities;
-using Core.Application.Interfaces;
 using Core.Domain.Enums;
 using TaskStatus = Core.Domain.Enums.TaskStatus;
 
@@ -128,7 +127,7 @@ public class TaskService : ITaskService
             task,
             outboxMessage);
 
-
+        _outboxSignal.Notify();
 
         return MapToResponse(createdTask);
     }
