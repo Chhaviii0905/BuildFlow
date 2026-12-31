@@ -54,6 +54,7 @@ builder.Services.AddDbContext<BuildFlowDbContext>(options =>
             sqlOptions.MigrationsHistoryTable("__EFMigrationsHistory_Core");
         }
     });
+});
 
 // Dependency injection
 builder.Services.AddScoped<IUserRepository, UserRepository>();
