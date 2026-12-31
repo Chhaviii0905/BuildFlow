@@ -44,9 +44,16 @@ builder.Services.AddControllers()
 
 // Database
 builder.Services.AddDbContext<BuildFlowDbContext>(options =>
-    options.UseSqlServer(
-        builder.Configuration.GetConnectionString("DefaultConnection")
-    ));
+{
+    var sqlOptions = options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection"),
+    sqlOptions =>
+    {
+        if (builder.Environment.IsProduction())
+        {
+            sqlOptions.MigrationsHistoryTable("__EFMigrationsHistory_Core");
+        }
+    });
 
 // Dependency injection
 builder.Services.AddScoped<IUserRepository, UserRepository>();
