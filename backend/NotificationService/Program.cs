@@ -40,7 +40,14 @@ builder.Services.AddSingleton<IConnectionFactory>(_ =>
 // Notification database
 builder.Services.AddDbContext<NotificationDbContext>(options =>
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("NotificationDb")));
+        builder.Configuration.GetConnectionString("NotificationDb"),
+        sqlOptions =>
+        {
+            if (builder.Environment.IsProduction())
+            {
+                sqlOptions.MigrationsHistoryTable("__EFMigrationsHistory_Notification");
+            }
+        }));
 
 // JWT configuration
 var jwtKey = builder.Configuration["Jwt:Key"]
