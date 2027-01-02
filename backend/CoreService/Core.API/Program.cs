@@ -43,17 +43,20 @@ builder.Services.AddControllers()
     });
 
 // Database
+// Database
 builder.Services.AddDbContext<BuildFlowDbContext>(options =>
 {
-    var sqlOptions = options.UseSqlServer(
+    options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection"),
-    sqlOptions =>
-    {
-        if (builder.Environment.IsProduction())
+        sqlOptions =>
         {
-            sqlOptions.MigrationsHistoryTable("__EFMigrationsHistory_Core");
-        }
-    });
+            if (builder.Environment.IsProduction())
+            {
+                sqlOptions.MigrationsHistoryTable(
+                    "__EFMigrationsHistory_Core"
+                );
+            }
+        });
 });
 
 // Dependency injection
